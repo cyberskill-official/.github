@@ -1,0 +1,1 @@
+test/ci-fail-committer: member author, non-member committer
