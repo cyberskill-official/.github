@@ -1,1 +1,1 @@
-test/ci-pass-multi: signed commit 1 by member
+test/ci-pass-multi: signed commit 2 by member
