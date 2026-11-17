@@ -1,0 +1,127 @@
+# Org-required check (ruleset "org-commit-identity"): every commit in a PR to a default branch
+# must be authored and committed by a cyberskill-official member account, and be signed (Verified).
+# Needs org secret ORG_MEMBERS_TOKEN: fine-grained token, resource owner cyberskill-official, Members: read.
+name: commit-identity
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  merge_group:
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  commit-identity:
+    name: commit-identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Skip merge queue (commits were checked on the PR)
+        if: github.event_name == 'merge_group'
+        run: echo "merge queue run; PR commits already checked"
+      - name: Check every commit belongs to an org member
+        if: github.event_name == 'pull_request'
+        env:
+          ORG: ${{ github.repository_owner }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          MEMBERS_TOKEN: ${{ secrets.ORG_MEMBERS_TOKEN }}
+          REPO_TOKEN: ${{ github.token }}
+          ALLOWED_BOTS: "dependabot[bot] github-actions[bot] renovate[bot]"
+        run: |
+          SUMMARY="$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          # Inputs (env): ORG, REPO (owner/name), PR, MEMBERS_TOKEN (Members: read on ORG), REPO_TOKEN (read on REPO)
+          # Optional: ALLOWED_BOTS (space-separated logins), SUMMARY (file for markdown report)
+          ALLOWED_BOTS="${ALLOWED_BOTS:-dependabot[bot] github-actions[bot] renovate[bot]}"
+          SUMMARY="${SUMMARY:-/dev/null}"
+
+          if [ -z "${MEMBERS_TOKEN:-}" ]; then
+            echo "::error::Org secret ORG_MEMBERS_TOKEN is missing. Ask an org owner to add it."
+            exit 1
+          fi
+
+          member_cache=$(mktemp)
+          trap 'rm -f "$member_cache"' EXIT
+          is_member() {
+            local u="$1" hit code
+            hit=$(awk -F'\t' -v u="$u" '$1==u{print $2}' "$member_cache")
+            if [ -z "$hit" ]; then
+              code=$(curl -s -o /dev/null -w '%{http_code}' \
+                -H "Authorization: Bearer $MEMBERS_TOKEN" -H "Accept: application/vnd.github+json" \
+                "https://api.github.com/orgs/$ORG/members/$u")
+              case "$code" in
+                204) hit=1 ;;
+                404) hit=0 ;;
+                *) echo "::error::Membership lookup for $u returned HTTP $code. ORG_MEMBERS_TOKEN needs 'Members: read' on $ORG."; exit 1 ;;
+              esac
+              printf '%s\t%s\n' "$u" "$hit" >> "$member_cache"
+            fi
+            [ "$hit" = 1 ]
+          }
+          is_bot() { case " $ALLOWED_BOTS " in *" $1 "*) return 0 ;; esac; return 1; }
+
+          commits=$(GH_TOKEN="$REPO_TOKEN" gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" \
+            --jq '.[] | [.sha[0:7], (.author.login // ""), .commit.author.email, (.committer.login // ""), .commit.committer.email, (.commit.verification.verified|tostring), .commit.verification.reason] | @tsv')
+          total=$(printf '%s\n' "$commits" | grep -c . || true)
+          if [ "$total" -ge 250 ]; then
+            echo "::error::PR has $total commits; GitHub lists at most 250. Split or squash the PR."
+            exit 1
+          fi
+
+          bad=0
+          {
+            echo "## Commit identity check"
+            echo
+            echo "Every commit must be authored and committed by a \`$ORG\` member account, and signed (Verified)."
+            echo
+            echo "| Commit | Author | Problem |"
+            echo "|---|---|---|"
+          } >> "$SUMMARY"
+
+          while IFS=$'\t' read -r sha alogin aemail clogin cemail verified reason; do
+            [ -z "$sha" ] && continue
+            problems=()
+            if is_bot "$alogin" && { [ "$clogin" = "web-flow" ] || is_bot "$clogin"; }; then
+              continue
+            fi
+            if [ -z "$alogin" ]; then
+              problems+=("author email <$aemail> is not verified on any GitHub account")
+            elif ! is_member "$alogin"; then
+              problems+=("author email <$aemail> belongs to account '$alogin', which is not a $ORG member")
+            fi
+            if [ "$clogin" != "web-flow" ]; then
+              if [ -z "$clogin" ]; then
+                problems+=("committer email <$cemail> is not verified on any GitHub account")
+              elif [ "$clogin" != "$alogin" ] && ! is_member "$clogin"; then
+                problems+=("committer email <$cemail> belongs to account '$clogin', which is not a $ORG member")
+              fi
+            fi
+            if [ "$verified" != "true" ]; then
+              problems+=("not signed or signature not verified ($reason)")
+            fi
+            if [ ${#problems[@]} -gt 0 ]; then
+              bad=$((bad + 1))
+              msg=$(IFS='; '; echo "${problems[*]}")
+              echo "::error::$sha: $msg"
+              echo "| \`$sha\` | ${alogin:-$aemail} | $msg |" >> "$SUMMARY"
+            fi
+          done <<< "$commits"
+
+          if [ "$bad" -gt 0 ]; then
+            {
+              echo
+              echo "**$bad of $total commits failed.** Fix:"
+              echo
+              echo '1. Add the email you commit with to **your org account** (Settings > Emails) and verify it, or set `git config user.email` to an email already verified there.'
+              echo '2. Set up commit signing: https://docs.github.com/authentication/managing-commit-signature-verification'
+              echo '3. Rewrite the PR commits and push again:'
+              echo '```'
+              echo 'git rebase -i <base-branch> --exec "git commit --amend --no-edit --reset-author -S"'
+              echo 'git push --force-with-lease'
+              echo '```'
+            } >> "$SUMMARY"
+            echo "$bad of $total commits failed the identity check."
+            exit 1
+          fi
+          echo "| all $total commits OK | | |" >> "$SUMMARY"
+          echo "All $total commits passed."
