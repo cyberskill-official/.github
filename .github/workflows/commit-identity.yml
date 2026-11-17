@@ -71,7 +71,7 @@ jobs:
           is_bot() { case " $ALLOWED_BOTS " in *" $1 "*) return 0 ;; esac; return 1; }
 
           commits=$(GH_TOKEN="$REPO_TOKEN" gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" \
-            --jq '.[] | [.sha[0:7], (.author.login // ""), .commit.author.email, (.committer.login // ""), .commit.committer.email, (.commit.verification.verified|tostring), .commit.verification.reason] | @tsv')
+            --jq '.[] | [.sha[0:7], (.author.login // ""), .commit.author.email, (.committer.login // ""), .commit.committer.email, (.commit.verification.verified|tostring), (.commit.verification.reason // "")] | map(. // "") | join("\u001f")')
           total=$(printf '%s\n' "$commits" | grep -c . || true)
           if [ "$total" -ge 250 ]; then
             echo "::error::PR has $total commits; GitHub lists at most 250. Split or squash the PR."
@@ -88,7 +88,8 @@ jobs:
             echo "|---|---|---|"
           } >> "$SUMMARY"
 
-          while IFS=$'\t' read -r sha alogin aemail clogin cemail verified reason; do
+          # Fields are split on \x1f, not tab: read collapses consecutive tabs, which shifts fields after an empty login.
+          while IFS=$'\x1f' read -r sha alogin aemail clogin cemail verified reason; do
             [ -z "$sha" ] && continue
             problems=()
             if is_bot "$alogin" && { [ "$clogin" = "web-flow" ] || is_bot "$clogin"; }; then
@@ -111,7 +112,7 @@ jobs:
             fi
             if [ ${#problems[@]} -gt 0 ]; then
               bad=$((bad + 1))
-              msg=$(IFS='; '; echo "${problems[*]}")
+              msg=$(printf '%s; ' "${problems[@]}"); msg=${msg%; }
               echo "::error::$sha: $msg"
               echo "| \`$sha\` | ${alogin:-$aemail} | $msg |" >> "$SUMMARY"
             fi
@@ -121,14 +122,16 @@ jobs:
             {
               echo
               echo "**$bad of $total commits failed.** Fix:"
-              echo
-              echo '1. Add the email you commit with to **your org account** (Settings > Emails) and verify it, or set `git config user.email` to an email already verified there.'
-              echo '2. Set up commit signing: https://docs.github.com/authentication/managing-commit-signature-verification'
-              echo '3. Rewrite the PR commits and push again:'
-              echo '```'
-              echo 'git rebase -i <base-branch> --exec "git commit --amend --no-edit --reset-author -S"'
-              echo 'git push --force-with-lease'
-              echo '```'
+              cat <<'FIX'
+
+          1. Add the email you commit with to **your org account** (Settings > Emails) and verify it, or set `git config user.email` to an email already verified there.
+          2. Set up commit signing: https://docs.github.com/authentication/managing-commit-signature-verification
+          3. Rewrite the PR commits and push again:
+          ```
+          git rebase -i <base-branch> --exec "git commit --amend --no-edit --reset-author -S"
+          git push --force-with-lease
+          ```
+          FIX
             } >> "$SUMMARY"
             echo "$bad of $total commits failed the identity check."
             exit 1
