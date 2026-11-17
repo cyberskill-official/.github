@@ -1,0 +1,1 @@
+test/ci-fail-ai-agent: AI agent account (cursoragent)
