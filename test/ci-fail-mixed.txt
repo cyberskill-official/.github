@@ -1,0 +1,1 @@
+test/ci-fail-mixed: good signed commit
