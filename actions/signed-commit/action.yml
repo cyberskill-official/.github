@@ -1,0 +1,104 @@
+---
+name: 🔏 Signed Commit
+description: Create a GitHub-verified signed commit from working tree changes via GraphQL createCommitOnBranch
+inputs:
+  GH_TOKEN:
+    description: GitHub token with contents write permission (GitHub App installation token or GITHUB_TOKEN)
+    required: true
+  BRANCH:
+    description: Target branch name to create or reset and commit onto
+    required: true
+  MESSAGE:
+    description: Commit message (headline, optionally followed by a blank line and body)
+    required: true
+  BASE:
+    description: Base branch to branch or reset from
+    required: false
+    default: "main"
+  REPO:
+    description: Target repository in owner/repo format (defaults to GITHUB_REPOSITORY)
+    required: false
+    default: ""
+  ALLOW_EXEC_DOWNGRADE:
+    description: Set to 'true' to allow committing executable (100755) files as 100644 blobs
+    required: false
+    default: "false"
+  WORKING_DIRECTORY:
+    description: Working directory inside the checked-out git repository
+    required: false
+    default: "."
+outputs:
+  commit_sha:
+    description: Created signed commit SHA (empty when working tree has no changes)
+    value: ${{ steps.commit.outputs.commit_sha }}
+  changed:
+    description: Whether working tree changes were committed ('true' or 'false')
+    value: ${{ steps.commit.outputs.changed }}
+runs:
+  using: "composite"
+  steps:
+    - name: Create GitHub-verified signed commit
+      id: commit
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.GH_TOKEN }}
+        BRANCH: ${{ inputs.BRANCH }}
+        MESSAGE: ${{ inputs.MESSAGE }}
+        BASE: ${{ inputs.BASE }}
+        REPO: ${{ inputs.REPO }}
+        ALLOW_EXEC_DOWNGRADE: ${{ inputs.ALLOW_EXEC_DOWNGRADE }}
+        WORKING_DIRECTORY: ${{ inputs.WORKING_DIRECTORY }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        # shellcheck source=/dev/null
+        source "${{ github.action_path }}/../../scripts/validate-branch.sh"
+
+        validate_branch "BRANCH" "$BRANCH"
+        validate_branch "BASE" "$BASE"
+
+        if [ -n "$REPO" ] && [[ ! "$REPO" =~ ^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$ ]]; then
+          echo "::error::REPO must be in 'owner/repo' format, got: '$REPO'"
+          exit 1
+        fi
+
+        if [ "$ALLOW_EXEC_DOWNGRADE" != "true" ] && [ "$ALLOW_EXEC_DOWNGRADE" != "false" ]; then
+          echo "::error::ALLOW_EXEC_DOWNGRADE must be 'true' or 'false', got: '$ALLOW_EXEC_DOWNGRADE'"
+          exit 1
+        fi
+
+        if [ ! -d "$WORKING_DIRECTORY" ]; then
+          echo "::error::WORKING_DIRECTORY does not exist: '$WORKING_DIRECTORY'"
+          exit 1
+        fi
+
+        if ! command -v node >/dev/null 2>&1; then
+          echo "::error::Node.js (>= 18) is required on PATH before calling actions/signed-commit."
+          exit 1
+        fi
+
+        ARGS=(--base "$BASE" --branch "$BRANCH" --message "$MESSAGE")
+        if [ -n "$REPO" ]; then
+          ARGS+=(--repo "$REPO")
+        fi
+        if [ "$ALLOW_EXEC_DOWNGRADE" = "true" ]; then
+          ARGS+=(--allow-exec-downgrade)
+        fi
+
+        cd "$WORKING_DIRECTORY"
+        out="$(node "$ACTION_PATH/signed-commit.mjs" "${ARGS[@]}")"
+        printf '%s\n' "$out"
+
+        commit_sha="$(printf '%s\n' "$out" | sed -nE 's/^SIGNED_COMMIT ([0-9a-f]{40}) .*/\1/p' | tail -n 1)"
+        if [ -n "$commit_sha" ]; then
+          {
+            echo "commit_sha=$commit_sha"
+            echo "changed=true"
+          } >> "$GITHUB_OUTPUT"
+        else
+          {
+            echo "commit_sha="
+            echo "changed=false"
+          } >> "$GITHUB_OUTPUT"
+        fi

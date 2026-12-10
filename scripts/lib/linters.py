@@ -348,7 +348,7 @@ def check_action_readmes(auto_fix: bool = False) -> bool:
 def check_community_health(auto_fix: bool = False) -> bool:
     """Verify required community health files exist."""
     errors = 0
-    required_docs = ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "ARCHITECTURE.md"]
+    required_docs = ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CLA.md", "ARCHITECTURE.md"]
     for doc in required_docs:
         path = os.path.join("docs", doc)
         if not os.path.isfile(path):

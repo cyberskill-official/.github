@@ -1,161 +1,57 @@
-# Contributing
+# Contributing to CyberSkill
 
-## Request for changes/ Pull Requests
-You first need to create a fork of the [.github](https://github.com/cyberskill-official/.github/) repository to commit your changes to it. Methods to fork a repository can be found in the [GitHub Documentation](https://docs.github.com/en/get-started/quickstart/fork-a-repo).
+Thank you for contributing to **CyberSkill (`cyberskill-official`)**! This document serves as the organization-wide default contributing guide for repositories that do not define a repository-specific `CONTRIBUTING.md`.
 
-Then add your fork as a local project:
+---
 
-```sh
-# Using HTTPS
-git clone https://github.com/cyberskill-official/.github.git
+## Code of Conduct
 
-# Using SSH
-git clone git@github.com:cyberskill-official/.github.git
-```
+All contributors and maintainers agree to follow the [CyberSkill Code of Conduct](CODE_OF_CONDUCT.md). Please report unacceptable behavior to **conduct@cyberskill.world**.
 
-> [Which remote URL should be used ?](https://docs.github.com/en/get-started/getting-started-with-git/about-remote-repositories)
+---
 
-Then, go to your local folder
+## How to Contribute
 
-```sh
-cd .github
-```
+1. **Check repository documentation:** Read the target repository's `README.md` (and local `CONTRIBUTING.md`, if present) for language, build, and test instructions.
+2. **Fork and branch:**
+   - External contributors: fork the repository on GitHub and create a branch from its default branch (`main`).
+   - CyberSkill org members: create a focused feature or fix branch from `main`.
+3. **Keep changes focused & tested:** Add or update unit/integration tests covering your change and ensure all local checks pass before opening a pull request.
+4. **Open a Pull Request:** Follow the repository's Pull Request template, link any related issue, and verify all CI checks pass.
 
-Add git remote controls :
+---
 
-```sh
-# Using HTTPS
-git remote add fork https://github.com/YOUR-USERNAME/.github.git
-git remote add upstream https://github.com/cyberskill-official/.github.git
+## Commit & Identity Requirements
 
+- **Signed commits:** CyberSkill enforces verified commit signatures (`org-require-signed-commits`) on default branches. Configure SSH or GPG signing in Git (see [GitHub Commit Signature Verification](https://docs.github.com/authentication/managing-commit-signature-verification)).
+- **Organization members:** Every commit in PRs from org members is checked by `commit-identity` to confirm verified org email authorship and a valid signature. See the [Commit Identity & Signed Commits Standard](standards/commit-identity.md).
 
-# Using SSH
-git remote add fork git@github.com:YOUR-USERNAME/.github.git
-git remote add upstream git@github.com:cyberskill-official/.github.git
-```
+---
 
-You can now verify that you have your two git remotes:
+## Contributor License Agreement (CLA)
 
-```sh
-git remote -v
-```
+External contributions to public CyberSkill repositories are governed by the [**CyberSkill Individual Contributor License Agreement (v1.0)**](CLA.md).
 
-## Receive remote updates
-In view of staying up to date with the central repository :
+- **External contributors:** Check the CLA confirmation box in your pull request description:
+  ```markdown
+  - [x] I have read the [CyberSkill CLA](https://github.com/cyberskill-official/.github/blob/main/docs/CLA.md) and agree to its terms
+  ```
+- **CyberSkill org members & allowlisted bots:** Pass the read-only `cla` check automatically (details in the [Org-Wide CLA Workflow Standard](standards/cla-workflow.md)).
 
-```sh
-git pull upstream main
-```
+---
 
-## Choose a base branch
-Before starting development, you need to know which branch to base your modifications/additions on. When in doubt, use main.
+## Versioning & Releases
 
-| Type of change                |           | Branches              |
-| :------------------           |:---------:| ---------------------:|
-| Documentation                 |           | `main`              |
-| Bug fixes                     |           | `main`              |
-| New features                  |           | `main`              |
-| New issues models             |           | `main`              |
+CyberSkill repositories standardize on **Monotonic CalVer (`vYYYY.M.INT`)** and a manual release pipeline. See the [CyberSkill Unified Release Standard](standards/release.md).
 
-```sh
-# Switch to the desired branch
-git switch main
+---
 
-# Pull down any upstream changes
-git pull
+## Security Vulnerabilities
 
-# Create a new branch to work on
-git switch --create patch/1234-name-issue
-```
+Please **do not** report security vulnerabilities in public issues or pull requests. Follow the private disclosure steps in our [Security Policy](SECURITY.md) (GitHub Private Security Advisories or **security@cyberskill.world**).
 
-Commit your changes, then push the branch to your fork with `git push -u fork` and open a pull request on [the .github repository](https://github.com/cyberskill-official/.github/) following the template provided.
+---
 
-## Action Development Guide
+## Contributing to `cyberskill-official/.github`
 
-When adding or modifying shared actions, follow these quality standards:
-
-### Required Elements
-
-- **SHA pinning**: All external `uses:` must be pinned to full 40-character commit SHAs (e.g., `@de0fac2e...`), not floating tags
-- **Shell specification**: Every `run:` step must include `shell: bash`
-- **Input validation**: Validate all user-provided inputs strictly.
-- **Error handling**: Start scripts with `set -euo pipefail`
-
-### Security Hardening
-
-When creating or updating GitHub Actions workflows, always include and retain explicit job-level `permissions` blocks. Never rely on the default broad `GITHUB_TOKEN` permissions.
-- **`contents: read`**: Minimum requirement for checking out code.
-- **`actions: write`**: Required only if the workflow uploads artifacts (e.g., test coverage, build outputs).
-
-### Naming Convention
-
-- **Action name**: Use emoji prefix + descriptive name (e.g., `🛠️ Build`, `🚀 Deploy`)
-- **Input names**: UPPER_SNAKE_CASE (e.g., `BUILD_ARTIFACT_NAME`)
-- **File structure**: `actions/<name>/action.yml`
-
-### Pre-commit Hooks (Recommended)
-
-Install [pre-commit](https://pre-commit.com/) to catch lint and formatting issues before push:
-
-```sh
-pip install pre-commit
-pre-commit install
-```
-
-Hooks run automatically on `git commit`. To run all hooks manually:
-
-```sh
-pre-commit run --all-files
-```
-
-### Testing Locally
-
-You can validate actions locally before pushing:
-
-```sh
-# Lint all YAML files
-yamllint -c .yamllint .
-
-# Validate action schemas (requires Go)
-go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
-actionlint -color
-
-# Run unified Python CLI linters and tests (requires pytest, ruff, PyYAML)
-pip install -r scripts/requirements.txt
-python scripts/cli.py lint-all
-python scripts/cli.py self-test  # runs all local-runnable CI checks
-python -m pytest scripts/tests/ -v
-```
-
-### Documentation
-
-- Update `docs/README.md` action table if you add, remove, or rename inputs/outputs
-- Add inline comments for non-obvious logic
-
-## Releasing
-
-### How Actions Are Released
-
-This repository uses a **main-branch rolling release** model. All actions reference `@main`:
-
-```yaml
-uses: cyberskill-official/.github/actions/<action-name>@main
-```
-
-Changes merged to `main` are **immediately available** to all consuming repositories.
-
-### Breaking Changes
-
-Since all repos consume actions from `@main`, breaking changes require coordination:
-
-1. Announce the change in a PR description with `⚠️ BREAKING` label
-2. Update all consuming repos in the same PR batch (or coordinate timing)
-3. Consider adding backward-compatible input defaults to avoid breakage
-
-### Versioning
-
-> **Note:** The SemVer tags described below are **org-wide tag protection rules** enforced by `settings.yml`. They apply to all CyberSkill repositories that use Git tags for releases (e.g., npm packages, Tauri apps). They are **not** used for consuming these shared actions — actions always reference `@main`.
-
-- **Tags** follow [Semantic Versioning](https://semver.org/) and are enforced by the `settings.yml` rulesets
-- Tag protection rules prevent deletion and non-fast-forward updates
-- Tag names must match the SemVer pattern (e.g., `1.0.0`, `2.1.0-beta.1`)
+If you are modifying shared composite actions, CI scripts, or org-wide governance workflows in `.github` itself, follow the [Action Development Guide](ACTION_DEVELOPMENT.md).

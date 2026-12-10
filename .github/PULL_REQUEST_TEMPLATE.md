@@ -78,3 +78,4 @@
 - [ ] No new warnings introduced; all tests pass locally (smooth sailing ⛵)
 - [ ] Tests added or updated to verify changes (proof is in the pudding 🍮)
 - [ ] Dependent changes merged and published (all linked up 🔗)
+- [ ] I have read the [CyberSkill CLA](https://github.com/cyberskill-official/.github/blob/main/docs/CLA.md) and agree to its terms (external contributors; CyberSkill org members and allowlisted bots pass automatically)

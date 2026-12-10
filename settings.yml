@@ -1,6 +1,9 @@
 ---
-# Organization-wide tag protection rulesets applied via probot/settings.
-# These rules prevent accidental tag deletion/overwrite and enforce SemVer naming.
+# LEGACY / REFERENCE ONLY (kept for backwards-compatible schema linting).
+# Active org rulesets (lock-tags, org-commit-identity, org-require-signed-commits,
+# baseline-default-branch, owners-only-workflow-changes) live in GitHub Org Rulesets.
+# Versioning across org projects is migrating to Monotonic CalVer (vYYYY.M.INT);
+# see docs/standards/release.md for the active contract.
 #
 # Actor IDs reference:
 #   Roles: 4=Write, 5=Maintain, 6=Admin
