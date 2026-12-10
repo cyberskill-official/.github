@@ -36,13 +36,13 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           MEMBERS_TOKEN: ${{ steps.app.outputs.token }}
           REPO_TOKEN: ${{ github.token }}
-          ALLOWED_BOTS: "dependabot[bot] github-actions[bot] renovate[bot]"
+          ALLOWED_BOTS: "dependabot[bot] github-actions[bot] renovate[bot] cyberskill-plugins-sync[bot]"
         run: |
           SUMMARY="$GITHUB_STEP_SUMMARY"
           set -euo pipefail
           # Inputs (env): ORG, REPO (owner/name), PR, MEMBERS_TOKEN (Members: read on ORG), REPO_TOKEN (read on REPO)
           # Optional: ALLOWED_BOTS (space-separated logins), SUMMARY (file for markdown report)
-          ALLOWED_BOTS="${ALLOWED_BOTS:-dependabot[bot] github-actions[bot] renovate[bot]}"
+          ALLOWED_BOTS="${ALLOWED_BOTS:-dependabot[bot] github-actions[bot] renovate[bot] cyberskill-plugins-sync[bot]}"
           SUMMARY="${SUMMARY:-/dev/null}"
 
           if [ -z "${MEMBERS_TOKEN:-}" ]; then
