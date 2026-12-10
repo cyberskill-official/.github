@@ -1,0 +1,6 @@
+{
+  "name": "CyberSkill CalVer Release (publish.yml)",
+  "description": "Manual two-run CalVer release pipeline with GraphQL signed PRs, npm OIDC provenance, and optional Pages/plugin sync.",
+  "categories": ["Deployment", "JavaScript"],
+  "filePatterns": ["package.json$"]
+}

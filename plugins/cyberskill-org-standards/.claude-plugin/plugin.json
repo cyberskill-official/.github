@@ -1,0 +1,21 @@
+{
+  "name": "cyberskill-org-standards",
+  "version": "2026.12.1",
+  "description": "Bootstrap and audit CyberSkill repositories for AI-agent readiness (AGENTS.md/CLAUDE.md), Monotonic CalVer releases, read-only CLA checks, and shared signed-commit workflows.",
+  "author": {
+    "name": "CyberSkill",
+    "url": "https://github.com/cyberskill-official"
+  },
+  "homepage": "https://github.com/cyberskill-official/.github",
+  "repository": "https://github.com/cyberskill-official/.github",
+  "license": "MIT",
+  "keywords": [
+    "cyberskill",
+    "governance",
+    "ai-agents",
+    "calver",
+    "cla",
+    "github-actions",
+    "onboarding"
+  ]
+}

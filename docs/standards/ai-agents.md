@@ -1,0 +1,51 @@
+# AI Agent Readiness Standard
+
+Organization-wide standard for configuring CyberSkill (`cyberskill-official`) repositories so autonomous coding agents (Claude Code, OpenAI Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity) can operate safely, deterministically, and without manual guesswork.
+
+---
+
+## 1. Repository Entry-Point Convention
+
+Every CyberSkill repository uses a **two-file minimal entry point** at the repository root:
+
+| File | Purpose | Maintenance Rule |
+|---|---|---|
+| `AGENTS.md` | **Single Source of Truth (SSOT)** for all AI coding agents | Keep concise, concrete, and up-to-date with real paths & commands |
+| `CLAUDE.md` | Native import shim for Claude Code | Exact 1-line contents: `@AGENTS.md` |
+
+> **Do not create duplicate vendor shims** (such as `.cursorrules`, `GEMINI.md`, or `.github/copilot-instructions.md`) in new repositories unless an active workflow explicitly requires one. Legacy repositories already running multi-shim CyberOS layouts can migrate gradually to `AGENTS.md` + `CLAUDE.md`.
+
+### Required Sections in `AGENTS.md`
+1. **Repository Role & Visibility:** State clearly whether the repo is `PUBLIC` or `PRIVATE` and what product/hub/library it owns.
+2. **Directory Map (SSOT vs. Generated / Read-Only):** Identify where code is authored vs. auto-generated build artifacts (`lib/`, `docs/rules-reference.md`, `plugins/<slug>/` when synced from source) or read-only mirror directories.
+3. **Hard Invariants & Forbidden Edits:** List rules that break CI, security, or downstream consumers if violated (upstream pinned copies, protected tests, leak regexes, release triggers, directory rules).
+4. **Exact Local Verification Commands:** Provide copy-pasteable commands that match CI gates.
+5. **Git, PR, Release & Legal Rules:** Reference org-wide signed commits, CLA rules (for public repos), and manual-only Monotonic CalVer (`vYYYY.M.INT`) release pipelines.
+
+Starter templates live at [`templates/AGENTS.md`](../../templates/AGENTS.md) and [`templates/CLAUDE.md`](../../templates/CLAUDE.md).
+
+---
+
+## 2. Universal Guardrails for Autonomous Agents
+
+When an AI agent works in **any** `cyberskill-official` repository:
+
+1. **Signed Commits & PR-Only Merging:** Never push directly to `main`. Commits must be signed (`commit.gpgsign=true`) and authored by a verified org member (`commit-identity`), or created via [`cyberskill-official/.github/actions/signed-commit@main`](../../actions/signed-commit) in CI automation.
+2. **Protected Workflow Edits:** Repositories governed by `owners-only-workflow-changes` (such as `cyberskill-official/plugins`) require Organization Owner privileges for changes under `.github/workflows/**`.
+3. **CI Must Be 100% Green Before Merging:** Never merge a PR while any required CI check is failing or pending. Inspect logs (`gh run view --log-failed`), fix cleanly, and re-verify.
+4. **No Accidental Releases on Merge:** Merging to `main` runs CI only (`publish.yml` and `pages.yml` never trigger on `push: [main]`). Releases use manual `workflow_dispatch` on `publish.yml` following [Unified Release Standard](release.md).
+5. **No Host Path or Secret Leaks:** Never commit local user paths, credentials, `.env` secrets, or private internal emails/handles into public repositories.
+6. **Public vs. Private Distribution Boundary:** Never submit a `PRIVATE` repository (like `cyberskill-official/plugins`) to the public Anthropic Plugin Directory; external directory submissions belong on public upstream repositories (`dsaf`, `umlimator`, `.github`, etc.).
+
+---
+
+## 3. Org-Wide Agent Skill (`cyberskill-org-standards`)
+
+Even when an AI agent opens a **brand-new empty repository** without an `AGENTS.md` yet, it can load CyberSkill's rules automatically via the **`cyberskill-org-standards`** skill:
+
+- **CyberSkill Internal Hub (`.agents/skills/` & Claude Admin Console):** Automatically synced into `cyberskill-official/plugins` (which enables Claude Team/Enterprise *Sync from GitHub* and multi-agent `.agents/skills/cyberskill-org-standards/`).
+- **Standalone Claude Code CLI:**
+  ```text
+  /plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
+  ```
+- **Deterministic Compliance Auditor:** The skill bundles `scripts/audit-org-repo.mjs` (zero dependencies, Node 18+), which verifies `AGENTS.md`/`CLAUDE.md`, CLA workflows, manual-only `publish.yml`/`pages.yml`, absence of vendored `signed-commit.mjs` duplicates, host-path hygiene, and plugin manifests before an agent opens a PR.
