@@ -6,9 +6,12 @@ Overview of the CyberSkill `.github` organization repository — design decision
 
 ```
 .github/                    # GitHub-specific files (workflows, templates)
-  workflows/ci.yml          # CI pipeline validating this repo itself
+  workflows/
+    ci.yml                  # CI pipeline validating this repo itself
+    cla-check.yml           # Reusable read-only CLA check (workflow_call)
+    commit-identity.yml     # Org-enforced commit author/signature check
   ISSUE_TEMPLATE/           # Bug report + feature request forms
-  PULL_REQUEST_TEMPLATE.md  # PR template for contributors
+  PULL_REQUEST_TEMPLATE.md  # Org default PR template (includes CLA checkbox)
 actions/                    # Reusable composite actions (the main product)
   git-auth/                 # Shared git identity + token auth setup
   env-deps/                 # Node.js + pnpm + .env setup
@@ -23,6 +26,7 @@ actions/                    # Reusable composite actions (the main product)
   rebase/                   # Branch rebase with dry-run support
   match-branch/             # Branch name matching utility
   trigger-events/           # Concurrent repository_dispatch firing
+  signed-commit/            # GraphQL createCommitOnBranch verified signed commits
 scripts/                    # Python/bash utilities for CI
   cli.py                    # Unified CLI (lint-all, generate, deploy, release)
   validate-branch.sh        # Shared branch name validation (sourced by actions)
@@ -34,23 +38,36 @@ scripts/                    # Python/bash utilities for CI
     linters.py              # Static validation checks
     release.py              # Release workflow (changelog, tag, push)
   tests/                    # pytest tests for CLI
-docs/                       # Community health files
-settings.yml                # Org-wide tag protection rulesets
+docs/                       # Community health, legal files & org standards
+  CLA.md                    # CyberSkill Individual CLA v1.0
+  CODE_OF_CONDUCT.md        # Contributor Covenant v2.1
+  CONTRIBUTING.md           # Org-wide default contributing guide
+  SECURITY.md               # Vulnerability reporting & disclosure policy
+  ACTION_DEVELOPMENT.md     # Action authoring, testing, and rolling release guide
+  ARCHITECTURE.md           # This document
+  README.md                 # Repository index
+  CHANGELOG.md              # Action & repo changelog
+  standards/                # Canonical org-wide workflow & release standards
+    release.md              # Unified Release & CalVer Versioning Standard
+    cla-workflow.md         # Org-Wide CLA Workflow Standard
+    commit-identity.md      # Commit Identity & Signed Commits Standard
+LICENSE                     # MIT License
+settings.yml                # Legacy ruleset reference (active rulesets in Org UI)
 renovate.json               # Automated dependency updates
 CODEOWNERS                  # Review assignment rules
 ```
 
 ## Design Principles
 
-### Composite Actions over Reusable Workflows
+### Two-Layer Automation Model (Composite Actions + Org Governance / Reusable Workflows)
 
-All shared CI steps are **composite actions** (`using: "composite"`), not reusable workflows. This allows consumers to compose them freely within their own jobs, unlike reusable workflows which impose a full job boundary.
+Shared CI building blocks under `actions/` are **composite actions** (`using: "composite"`), allowing consuming repositories to compose steps freely inside their own jobs without imposing a rigid job boundary. Alongside them, `.github/workflows/` hosts organization-level governance and reusable job-boundary workflows where GitHub requires workflow semantics: [`commit-identity.yml`](../.github/workflows/commit-identity.yml) (org ruleset check) and [`cla-check.yml`](../.github/workflows/cla-check.yml) (read-only `workflow_call` check for public repositories).
 
 ### Rolling Release on `@main`
 
 Actions are consumed via `@main` — no versioned tags for actions. This means:
 - Changes to `main` propagate immediately to all org repos
-- Breaking changes require coordination (see [CONTRIBUTING.md — Releasing](CONTRIBUTING.md#releasing))
+- Breaking changes require coordination (see [ACTION_DEVELOPMENT.md — Rolling Release Model & Breaking Changes](ACTION_DEVELOPMENT.md#4-rolling-release-model--breaking-changes))
 - The `breaking-change-guard` CI job detects removed/added required inputs automatically
 
 ### SHA Pinning for External Dependencies
@@ -125,6 +142,7 @@ graph TD
         merge["merge"]
         rebase["rebase"]
         securityaudit["security-audit"]
+        signedcommit["signed-commit"]
         test["test"]
         triggerevents["trigger-events"]
     end
@@ -158,6 +176,7 @@ graph TD
     merge --> validatebranchsh
     rebase --> gitauth
     rebase --> validatebranchsh
+    signedcommit --> validatebranchsh
 ```
 <!-- END MERMAID -->
 
@@ -167,4 +186,4 @@ graph TD
 |---------|---------|----------|
 | Git auth + cleanup | `merge`, `rebase` | `actions/git-auth` + `if: always()` cleanup step |
 | `upload-artifact` with SHA pin | `build`, `test`, `security-audit` | Same SHA: `@bbbca2ddaa5d...` |
-| `set -euo pipefail` | All actions with `run:` blocks | Convention (see [CONTRIBUTING.md](CONTRIBUTING.md#action-development-guide)) |
+| `set -euo pipefail` | All actions with `run:` blocks | Convention (see [ACTION_DEVELOPMENT.md](ACTION_DEVELOPMENT.md#2-composite-action-standards)) |

@@ -253,7 +253,7 @@ def test_check_community_health_all_present(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     docs = tmp_path / "docs"
     docs.mkdir()
-    for f in ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "ARCHITECTURE.md"]:
+    for f in ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CLA.md", "ARCHITECTURE.md"]:
         (docs / f).write_text(f"# {f}\n")
     assert check_community_health() is True
 
@@ -262,9 +262,19 @@ def test_check_community_health_missing_file(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     docs = tmp_path / "docs"
     docs.mkdir()
-    for f in ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md"]:
+    for f in ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "CLA.md"]:
         (docs / f).write_text(f"# {f}\n")
     # Missing ARCHITECTURE.md
+    assert check_community_health() is False
+
+
+def test_check_community_health_missing_cla(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    for f in ["CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md", "ARCHITECTURE.md"]:
+        (docs / f).write_text(f"# {f}\n")
+    # Missing CLA.md
     assert check_community_health() is False
 
 

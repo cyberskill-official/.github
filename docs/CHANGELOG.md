@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **actions/signed-commit:** Shared composite GitHub Action wrapping GraphQL `createCommitOnBranch` (`signed-commit.mjs`) for GitHub-verified automated commits across org repositories, with unit tests in `scripts/tests/test_signed_commit.py`.
+- **docs/standards/:** Centralized org-wide `release.md` (Monotonic CalVer `vYYYY.M.INT` & manual `publish.yml` standard), `cla-workflow.md`, and `commit-identity.md`.
+- **docs/ACTION_DEVELOPMENT.md & LICENSE:** Separated `.github`-specific action contribution guide from org-wide `CONTRIBUTING.md` and added MIT `LICENSE` at repo root.
+
+### Changed
+- **docs/CONTRIBUTING.md & .github/PULL_REQUEST_TEMPLATE.md:** Standardized `CONTRIBUTING.md` as the org-wide default guide and added the CyberSkill CLA confirmation checkbox to the default PR template.
+- **docs/README.md, docs/ARCHITECTURE.md & settings.yml:** Documented org standards, governance/reusable workflows, live GitHub Org Rulesets, and marked `settings.yml` as legacy reference.
+- **scripts/lib/linters.py:** Added `CLA.md` enforcement to `check_community_health()` with unit tests.
+
 ## [1.0.1] — 2026-04-16
 
 ### Security

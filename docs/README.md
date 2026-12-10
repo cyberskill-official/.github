@@ -2,7 +2,26 @@
 
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/cyberskill-official/.github/badge)](https://securityscorecards.dev/viewer/?uri=github.com/cyberskill-official/.github)
 
-Organization-level defaults, **reusable composite actions**, branch/tag rulesets, and community health files for all [CyberSkill](https://github.com/cyberskill-official) repositories.
+Organization-wide engineering standards, legal & community health defaults, **reusable composite actions**, and **org governance / reusable workflows** for all [CyberSkill](https://github.com/cyberskill-official) repositories.
+
+## 📜 Organization Standards
+
+Canonical engineering, release, and PR governance standards for `cyberskill-official` repositories:
+
+| Standard | Scope | Document |
+| -------- | ----- | -------- |
+| **Unified Release & CalVer Standard** | Manual `publish.yml`, Pages contract, Monotonic CalVer (`YYYY.M.INT`), OIDC publishing, rollback | [standards/release.md](standards/release.md) |
+| **Org-Wide CLA Workflow Standard** | Read-only `cla-check.yml` caller setup, pass rules, fork PR handling | [standards/cla-workflow.md](standards/cla-workflow.md) |
+| **Commit Identity & Signed Commits** | `org-commit-identity` & `org-require-signed-commits`, `ALLOWED_BOTS`, remediation | [standards/commit-identity.md](standards/commit-identity.md) |
+
+## 🔄 Reusable & Org Governance Workflows
+
+Shared workflows in `.github/workflows/` consumed across CyberSkill repositories:
+
+| Workflow | Trigger / Type | Purpose |
+| -------- | -------------- | ------- |
+| [`commit-identity.yml`](../.github/workflows/commit-identity.yml) | Org Ruleset (`org-commit-identity`) | Verifies all PR commits are signed and authored by CyberSkill org members or allowlisted bots |
+| [`cla-check.yml`](../.github/workflows/cla-check.yml) | Reusable (`workflow_call`) | Read-only CLA check (`contents: read`, `pull-requests: read`) for public repositories |
 
 ## 📦 Reusable Actions
 
@@ -27,6 +46,7 @@ uses: cyberskill-official/.github/actions/<action-name>@main
 | [`git-auth`](../actions/git-auth) | Sets up Git identity and token-based URL auth (callers add cleanup step) | `GH_TOKEN`\* |
 | [`match-branch`](../actions/match-branch) | Checks branch match and sets `matched` output | `BRANCH`\* |
 | [`trigger-events`](../actions/trigger-events) | Fires `repository_dispatch` events with concurrency control | `GH_TOKEN`\*, `REPO`\*, `EVENTS`\*, `MAX_CONCURRENCY` |
+| [`signed-commit`](../actions/signed-commit) | Creates a GitHub-verified signed commit via GraphQL `createCommitOnBranch` | `GH_TOKEN`\*, `BRANCH`\*, `MESSAGE`\*, `BASE`, `ALLOW_EXEC_DOWNGRADE` |
 
 \* = required
 
@@ -49,6 +69,7 @@ Minimum GitHub token permissions required by each action:
 | `git-auth` | — (sets up auth for subsequent steps) |
 | `match-branch` | `contents: read` |
 | `trigger-events` | — requires a PAT or GitHub App with `repo` scope |
+| `signed-commit` | `contents: write` |
 
 ### Quick Start
 
@@ -81,20 +102,27 @@ jobs:
 
 ## 🛡️ Rulesets
 
-| Ruleset | Scope | Key Rules |
-| ------- | ----- | --------- |
-| **Tags** (`settings.yml`) | All repos | Deletion protection, non-fast-forward block, SemVer name pattern |
-| **Branches** (`rulesets/`) | Per-repo | PR review required, stale review dismissal, linear history |
+Active organization rulesets are managed in **GitHub Organization Rulesets** ([`settings.yml`](../settings.yml) is retained only as a legacy reference):
 
-## 📄 Community Health Files
+| Ruleset | Target | Key Enforcement |
+| ------- | ------ | --------------- |
+| **`baseline-default-branch`** | Branch | Default branch PR & protection baseline |
+| **`lock-tags`** | Tag | Prevents tag deletion and updates |
+| **`org-commit-identity`** | Branch | Requires PRs and passing [`commit-identity`](../.github/workflows/commit-identity.yml) |
+| **`org-require-signed-commits`** | Branch | Requires GitHub-verified commit signatures |
+| **`owners-only-workflow-changes`** | Push | Restricts `.github/workflows/**` changes on protected repos to Org Owners |
 
-Default [community health files](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file) inherited by all repos:
+## 📄 Community Health & Legal Files
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) — How to fork, branch, and contribute
+Default [community health files](https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/creating-a-default-community-health-file) inherited by all repos (plus legal & `.github` repo documentation):
+
+- [CLA.md](CLA.md) — CyberSkill Individual Contributor License Agreement (v1.0)
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Org-wide default contributing guidelines
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) — Contributor Covenant v2.1
 - [SECURITY.md](SECURITY.md) — Vulnerability reporting & disclosure policy
-- [CONTRIBUTING.md — Releasing](CONTRIBUTING.md#releasing) — How actions are released and versioned
+- [ACTION_DEVELOPMENT.md](ACTION_DEVELOPMENT.md) — Developing, testing, and releasing composite actions in this repo
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Repository design decisions and directory layout
+- [LICENSE](../LICENSE) — MIT License for `cyberskill-official/.github`
 
 ## 🤖 CI for This Repo
 
@@ -120,7 +148,7 @@ The [CI workflow](../.github/workflows/ci.yml) validates this repo itself:
 
 | File | Purpose |
 | ---- | ------- |
-| [`CODEOWNERS`](../CODEOWNERS) | Auto-assigns `@cyberskill-official/core` for reviews |
+| [`CODEOWNERS`](../CODEOWNERS) | Auto-assigns `@cyberskill-official/internal-products` (and org owners for workflows/`settings.yml`) |
 | [`renovate.json`](../renovate.json) | Automated dependency updates (pnpm + GitHub Actions) |
 | [`.yamllint`](../.yamllint) | Shared YAML lint configuration |
 | [`.editorconfig`](../.editorconfig) | Consistent editor settings (indent, line endings) |
