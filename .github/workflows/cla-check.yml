@@ -1,0 +1,98 @@
+---
+name: CLA Check
+
+on:
+  workflow_call:
+    inputs:
+      cla-url:
+        description: Canonical URL of the Contributor License Agreement document
+        required: false
+        type: string
+        default: https://github.com/cyberskill-official/.github/blob/main/docs/CLA.md
+      allowed-bots:
+        description: Space-separated list of allowed bot logins
+        required: false
+        type: string
+        default: "cyberskill-plugins-sync[bot] dependabot[bot] github-actions[bot] renovate[bot]"
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  cla:
+    name: CLA
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Verify CLA agreement
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_ASSOC: ${{ github.event.pull_request.author_association }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          ALLOWED_BOTS: ${{ inputs.allowed-bots }}
+          CLA_URL: ${{ inputs.cla-url }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" != "pull_request" ] && [ "$EVENT_NAME" != "pull_request_target" ]; then
+            echo "Not a pull_request event ($EVENT_NAME); skipping CLA check."
+            exit 0
+          fi
+
+          is_allowed_bot() {
+            case " $ALLOWED_BOTS " in
+              *" $1 "*) return 0 ;;
+            esac
+            return 1
+          }
+
+          if [ "$PR_AUTHOR_ASSOC" = "OWNER" ] || [ "$PR_AUTHOR_ASSOC" = "MEMBER" ]; then
+            {
+              echo "### CLA Check: Passed"
+              echo
+              echo "Author \`${PR_AUTHOR}\` is a CyberSkill org member (\`${PR_AUTHOR_ASSOC}\`)."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "CLA check passed (org member: ${PR_AUTHOR}, association=${PR_AUTHOR_ASSOC})."
+            exit 0
+          fi
+
+          if is_allowed_bot "$PR_AUTHOR"; then
+            {
+              echo "### CLA Check: Passed"
+              echo
+              echo "Author \`${PR_AUTHOR}\` is an allowlisted CyberSkill automation bot."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "CLA check passed (allowlisted bot: ${PR_AUTHOR})."
+            exit 0
+          fi
+
+          cla_regex='^[[:space:]]*-[[:space:]]*\[[xX]\][[:space:]]+.*(CLA\.md|CyberSkill CLA|Contributor License Agreement)'
+          if printf '%s\n' "$PR_BODY" | grep -Eiq "$cla_regex"; then
+            {
+              echo "### CLA Check: Passed"
+              echo
+              echo "Author \`${PR_AUTHOR}\` confirmed agreement with the [CyberSkill CLA](${CLA_URL})."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "CLA check passed (external contributor ${PR_AUTHOR} checked CLA box)."
+            exit 0
+          fi
+
+          {
+            echo "### CLA Check: Action Required"
+            echo
+            echo "External contributors must agree to the [CyberSkill CLA](${CLA_URL})."
+            echo
+            echo "Edit the pull request description and check this line:"
+            echo
+            echo '```markdown'
+            echo "- [x] I have read the [CyberSkill CLA](${CLA_URL}) and agree to its terms"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error::CLA agreement not confirmed for '${PR_AUTHOR}'. Check the CLA box in the PR description."
+          exit 1
