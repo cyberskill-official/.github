@@ -14,6 +14,11 @@ on:
         required: false
         type: string
         default: "cyberskill-plugins-sync[bot] dependabot[bot] github-actions[bot] renovate[bot]"
+      allowlist:
+        description: Optional space-separated list of contributor logins exempt from CLA
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -34,8 +39,12 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           PR_AUTHOR_ASSOC: ${{ github.event.pull_request.author_association }}
+          PR_IS_FORK: ${{ github.event.pull_request.head.repo.fork }}
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          TARGET_REPO: ${{ github.repository }}
           PR_BODY: ${{ github.event.pull_request.body }}
           ALLOWED_BOTS: ${{ inputs.allowed-bots }}
+          ALLOWLIST: ${{ inputs.allowlist }}
           CLA_URL: ${{ inputs.cla-url }}
         run: |
           set -euo pipefail
@@ -45,8 +54,8 @@ jobs:
             exit 0
           fi
 
-          is_allowed_bot() {
-            case " $ALLOWED_BOTS " in
+          is_in_list() {
+            case " $2 " in
               *" $1 "*) return 0 ;;
             esac
             return 1
@@ -62,13 +71,23 @@ jobs:
             exit 0
           fi
 
-          if is_allowed_bot "$PR_AUTHOR"; then
+          if [ -n "$PR_HEAD_REPO" ] && [ "$PR_HEAD_REPO" = "$TARGET_REPO" ] && [ "$PR_IS_FORK" = "false" ]; then
             {
               echo "### CLA Check: Passed"
               echo
-              echo "Author \`${PR_AUTHOR}\` is an allowlisted CyberSkill automation bot."
+              echo "Author \`${PR_AUTHOR}\` opened a same-repository branch on \`${TARGET_REPO}\`."
             } >> "$GITHUB_STEP_SUMMARY"
-            echo "CLA check passed (allowlisted bot: ${PR_AUTHOR})."
+            echo "CLA check passed (same-repository branch on ${TARGET_REPO} by ${PR_AUTHOR})."
+            exit 0
+          fi
+
+          if is_in_list "$PR_AUTHOR" "$ALLOWED_BOTS" || { [ -n "$ALLOWLIST" ] && is_in_list "$PR_AUTHOR" "$ALLOWLIST"; }; then
+            {
+              echo "### CLA Check: Passed"
+              echo
+              echo "Author \`${PR_AUTHOR}\` is allowlisted for CLA exemption."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "CLA check passed (allowlisted account: ${PR_AUTHOR})."
             exit 0
           fi
 
