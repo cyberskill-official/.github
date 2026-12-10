@@ -47,7 +47,7 @@ You agree to tell the project owner, through the repository's issues or its priv
 
 ## How to agree
 
-- **CyberSkill organization members** (`OWNER` / `MEMBER`) and **allowlisted automation bots** (`cyberskill-plugins-sync[bot]`, `dependabot[bot]`, `github-actions[bot]`, `renovate[bot]`) pass the CLA check automatically.
+- **CyberSkill organization members** (same-repository branches or public `OWNER` / `MEMBER` association) and **allowlisted automation bots** (`cyberskill-plugins-sync[bot]`, `dependabot[bot]`, `github-actions[bot]`, `renovate[bot]`) pass the CLA check automatically.
 - **External contributors** agree by checking this box in the pull request description:
 
 ```markdown
