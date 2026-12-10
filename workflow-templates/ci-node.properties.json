@@ -1,0 +1,6 @@
+{
+  "name": "CyberSkill Node.js CI",
+  "description": "Standard CI pipeline using cyberskill-official/.github composite actions.",
+  "categories": ["Continuous integration", "JavaScript", "TypeScript"],
+  "filePatterns": ["package.json$"]
+}

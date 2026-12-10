@@ -47,10 +47,20 @@ docs/                       # Community health, legal files & org standards
   ARCHITECTURE.md           # This document
   README.md                 # Repository index
   CHANGELOG.md              # Action & repo changelog
-  standards/                # Canonical org-wide workflow & release standards
+  standards/                # Canonical org-wide workflow, release & agent standards
     release.md              # Unified Release & CalVer Versioning Standard
     cla-workflow.md         # Org-Wide CLA Workflow Standard
     commit-identity.md      # Commit Identity & Signed Commits Standard
+    ai-agents.md            # AI Agent Readiness Standard (AGENTS.md + CLAUDE.md)
+    new-repo-bootstrap.md   # New Repository Bootstrap & Decision Matrix
+.claude-plugin/
+  marketplace.json          # Standalone marketplace manifest for cyberskill-org-standards
+plugins/
+  cyberskill-org-standards/ # Org-wide agent skill + deterministic audit-org-repo.mjs
+templates/                  # Starter AGENTS.md, CLAUDE.md, CLA.md templates
+workflow-templates/         # GitHub-native workflow starters (cla, ci-node, pages, publish-calver)
+AGENTS.md                   # AI-agent instructions (SSOT for this repo)
+CLAUDE.md                   # Imports @AGENTS.md for Claude Code
 LICENSE                     # MIT License
 settings.yml                # Legacy ruleset reference (active rulesets in Org UI)
 renovate.json               # Automated dependency updates

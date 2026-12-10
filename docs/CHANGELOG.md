@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **actions/signed-commit:** Shared composite GitHub Action wrapping GraphQL `createCommitOnBranch` (`signed-commit.mjs`) for GitHub-verified automated commits across org repositories, with unit tests in `scripts/tests/test_signed_commit.py`.
+- **AI-agent readiness & new-repo onboarding:** Added root `AGENTS.md`/`CLAUDE.md`, `docs/standards/{ai-agents,new-repo-bootstrap}.md`, `templates/` (`AGENTS.md`, `CLAUDE.md`, `CLA.md`), GitHub-native `workflow-templates/` (`cla`, `ci-node`, `pages`, `publish-calver`), and the packaged `plugins/cyberskill-org-standards/` plugin (`.claude-plugin/marketplace.json`) with `audit-org-repo.mjs` and unit tests (`scripts/tests/test_org_standards_plugin.py`).
 - **docs/standards/:** Centralized org-wide `release.md` (Monotonic CalVer `vYYYY.M.INT` & manual `publish.yml` standard), `cla-workflow.md`, and `commit-identity.md`.
 - **docs/ACTION_DEVELOPMENT.md & LICENSE:** Separated `.github`-specific action contribution guide from org-wide `CONTRIBUTING.md` and added MIT `LICENSE` at repo root.
 

@@ -1,0 +1,5 @@
+{
+  "name": "CyberSkill CLA Check",
+  "description": "Read-only org-wide Contributor License Agreement check for public repositories.",
+  "categories": ["Automation"]
+}

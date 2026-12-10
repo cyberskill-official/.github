@@ -1,0 +1,6 @@
+{
+  "name": "CyberSkill GitHub Pages (Manual / Release Only)",
+  "description": "Deploy static docs to GitHub Pages via workflow_call from publish.yml or manual workflow_dispatch.",
+  "categories": ["Deployment"],
+  "filePatterns": ["docs/"]
+}

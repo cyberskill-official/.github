@@ -13,6 +13,8 @@ Canonical engineering, release, and PR governance standards for `cyberskill-offi
 | **Unified Release & CalVer Standard** | Manual `publish.yml`, Pages contract, Monotonic CalVer (`YYYY.M.INT`), OIDC publishing, rollback | [standards/release.md](standards/release.md) |
 | **Org-Wide CLA Workflow Standard** | Read-only `cla-check.yml` caller setup, pass rules, fork PR handling | [standards/cla-workflow.md](standards/cla-workflow.md) |
 | **Commit Identity & Signed Commits** | `org-commit-identity` & `org-require-signed-commits`, `ALLOWED_BOTS`, remediation | [standards/commit-identity.md](standards/commit-identity.md) |
+| **AI Agent Readiness Standard** | Canonical `AGENTS.md` + `CLAUDE.md` (`@AGENTS.md`) convention, guardrails, `cyberskill-org-standards` skill | [standards/ai-agents.md](standards/ai-agents.md) |
+| **New Repository Bootstrap Standard** | Repo profile matrix (`public-oss`, `public-lib`, `private-app`, `plugin-hub`), workflows, self-audit | [standards/new-repo-bootstrap.md](standards/new-repo-bootstrap.md) |
 
 ## 🔄 Reusable & Org Governance Workflows
 
@@ -143,6 +145,14 @@ The [CI workflow](../.github/workflows/ci.yml) validates this repo itself:
 13. **Python Script Tests** — `pytest` for Python scripts and CLI (matrix: 3.10, 3.12, 3.14)
 14. **OSSF Scorecard** — Automated supply-chain security scoring
 15. **CI Summary** — Posts consolidated status comment to PRs
+
+## 🤖 AI-Agent Readiness & Bootstrap Templates
+
+Starter blueprints and agent tooling for onboarding new CyberSkill repositories:
+
+- **AI Agent Entry Points:** [`AGENTS.md`](../AGENTS.md) and [`CLAUDE.md`](../CLAUDE.md) for this repo; starter templates under [`templates/`](../templates) (`AGENTS.md`, `CLAUDE.md`, `CLA.md`).
+- **GitHub Workflow Templates:** [`workflow-templates/`](../workflow-templates) (`cla.yml`, `ci-node.yml`, `pages.yml`, `publish-calver.yml`) surfaced in GitHub **Actions → New workflow**.
+- **Org Standards Agent Plugin:** [`plugins/cyberskill-org-standards/`](../plugins/cyberskill-org-standards) (synced into `cyberskill-official/plugins` and installable standalone via `.claude-plugin/marketplace.json`), bundling [`audit-org-repo.mjs`](../plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs).
 
 ## 📋 Other Config
 
