@@ -7,7 +7,7 @@ It equips AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Ant
 ## Included Capabilities
 
 - **Skill (`cyberskill-org-standards`):** Step-by-step decision matrix and bootstrap guide covering `AGENTS.md`/`CLAUDE.md` setup, public vs. private governance boundaries, Monotonic CalVer (`vYYYY.M.INT`) release contracts, read-only CLA verification, and shared `actions/signed-commit@main` usage.
-- **Compliance Auditor (`scripts/audit-org-repo.mjs`):** Zero-dependency Node.js script verifying `AGENTS.md`/`CLAUDE.md`, `LICENSE` and `cla.yml`, manual-only `publish.yml`/`pages.yml` triggers, absence of vendored `signed-commit.mjs` copies, host-path hygiene, and plugin manifests.
+- **Compliance Auditor (`scripts/audit-org-repo.mjs`):** Zero-dependency Node.js script verifying `AGENTS.md`/`CLAUDE.md`, `LICENSE` and `cla.yml`, manual-only `publish.yml`/`pages.yml` triggers, merge-commit-only workflow hygiene (`--merge`, no `--squash`/`--rebase`), absence of vendored `signed-commit.mjs` copies, host-path hygiene, and plugin manifests.
 
 ## Install
 

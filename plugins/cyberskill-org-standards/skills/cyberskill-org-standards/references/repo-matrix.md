@@ -15,6 +15,7 @@ Reference matrix for choosing workflows, community health files, versioning, and
 | **`.github/workflows/publish.yml`** | Manual `workflow_dispatch` only | Optional | Optional | Not used |
 | **`.github/workflows/pages.yml`** | `workflow_call` + `workflow_dispatch` only | `workflow_call` + `workflow_dispatch` only | Optional | Not used |
 | **GraphQL Signed Commits in CI** | `cyberskill-official/.github/actions/signed-commit@main` | `cyberskill-official/.github/actions/signed-commit@main` | `cyberskill-official/.github/actions/signed-commit@main` | `cyberskill-official/.github/actions/signed-commit@main` |
+| **PR Merge Method** | Merge commits only (`--merge`) | Merge commits only (`--merge`) | Merge commits only (`--merge`) | Merge commits only (`--merge`) |
 
 ## 2. Canonical References in `cyberskill-official/.github`
 

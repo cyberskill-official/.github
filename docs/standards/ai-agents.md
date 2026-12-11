@@ -30,7 +30,7 @@ Starter templates live at [`templates/AGENTS.md`](../../templates/AGENTS.md) and
 
 When an AI agent works in **any** `cyberskill-official` repository:
 
-1. **Signed Commits & PR-Only Merging:** Never push directly to `main`. Commits must be signed (`commit.gpgsign=true`) and authored by a verified org member (`commit-identity`), or created via [`cyberskill-official/.github/actions/signed-commit@main`](../../actions/signed-commit) in CI automation.
+1. **Signed Commits, PR-Only & Merge Commits Only (`--merge`):** Never push directly to `main`. Commits must be signed (`commit.gpgsign=true`) and authored by a verified org member (`commit-identity`), or created via [`cyberskill-official/.github/actions/signed-commit@main`](../../actions/signed-commit) in CI automation. Always merge PRs with merge commits (`--merge`, never `--squash` or `--rebase`) so original commit SHAs and author signatures remain verifiable on `main`.
 2. **Protected Workflow Edits:** Repositories governed by `owners-only-workflow-changes` (such as `cyberskill-official/plugins`) require Organization Owner privileges for changes under `.github/workflows/**`.
 3. **CI Must Be 100% Green Before Merging:** Never merge a PR while any required CI check is failing or pending. Inspect logs (`gh run view --log-failed`), fix cleanly, and re-verify.
 4. **No Accidental Releases on Merge:** Merging to `main` runs CI only (`publish.yml` and `pages.yml` never trigger on `push: [main]`). Releases use manual `workflow_dispatch` on `publish.yml` following [Unified Release Standard](release.md).

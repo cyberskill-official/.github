@@ -74,7 +74,7 @@ jobs:
             --jq '.[] | [.sha[0:7], (.author.login // ""), .commit.author.email, (.committer.login // ""), .commit.committer.email, (.commit.verification.verified|tostring), (.commit.verification.reason // "")] | map(. // "") | join("\u001f")')
           total=$(printf '%s\n' "$commits" | grep -c . || true)
           if [ "$total" -ge 250 ]; then
-            echo "::error::PR has $total commits; GitHub lists at most 250. Split or squash the PR."
+            echo "::error::PR has $total commits; GitHub lists at most 250. Split the PR."
             exit 1
           fi
 

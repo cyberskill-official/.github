@@ -3,7 +3,7 @@
 CyberSkill enforces two complementary organization-wide rulesets on default branches:
 
 - **`org-require-signed-commits`:** Every commit must carry a GitHub-verified cryptographic signature (`verified: true`).
-- **`org-commit-identity`:** Enforced via [`.github/workflows/commit-identity.yml`](../../.github/workflows/commit-identity.yml) on `pull_request` (`opened`, `synchronize`, `reopened`) and `merge_group`.
+- **`org-commit-identity`:** Enforced via [`.github/workflows/commit-identity.yml`](../../.github/workflows/commit-identity.yml) on `pull_request` (`opened`, `synchronize`, `reopened`) and `merge_group`, with `allowed_merge_methods: ["merge"]` (merge commits only, never squash or rebase) so original commit SHAs and author signatures stay verifiable on `main`.
 
 ---
 

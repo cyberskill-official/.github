@@ -235,7 +235,30 @@ export function auditRepo(targetDir, requestedType = "auto") {
     );
   }
 
-  // 7. Marketplace & plugin manifests
+  // 7. Merge-commits-only workflow hygiene (no gh pr merge --squash / --rebase)
+  const workflowsDir = join(rootDir, ".github", "workflows");
+  if (existsSync(workflowsDir)) {
+    const offendingWorkflows = [];
+    for (const wf of readdirSync(workflowsDir, { withFileTypes: true })) {
+      if (!wf.isFile() || !/\.(?:yml|yaml)$/i.test(wf.name)) continue;
+      const lines = readText(join(workflowsDir, wf.name)).split(/\r?\n/);
+      const hasDisallowedMergeFlag = lines.some((raw) => {
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed.startsWith("#")) return false;
+        return /\bgh\s+pr\s+merge\b[^\n]*--(?:squash|rebase)\b/.test(trimmed);
+      });
+      if (hasDisallowedMergeFlag) offendingWorkflows.push(wf.name);
+    }
+    record(
+      "no-squash-merge-workflows",
+      offendingWorkflows.length === 0,
+      offendingWorkflows.length === 0
+        ? ".github/workflows avoids --squash and --rebase on gh pr merge"
+        : `Replace --squash/--rebase with --merge in .github/workflows/${offendingWorkflows.join(", ")}`
+    );
+  }
+
+  // 8. Marketplace & plugin manifests
   const marketplacePath = join(rootDir, ".claude-plugin", "marketplace.json");
   if (existsSync(marketplacePath)) {
     const errors = [];
@@ -322,7 +345,7 @@ function runSelfTest() {
     );
     writeFileSync(
       join(good, ".github", "workflows", "publish.yml"),
-      "on:\n  workflow_dispatch:\njobs:\n  prepare:\n    steps:\n      - uses: cyberskill-official/.github/actions/signed-commit@main\n"
+      "on:\n  workflow_dispatch:\njobs:\n  prepare:\n    steps:\n      - uses: cyberskill-official/.github/actions/signed-commit@main\n      - run: gh pr merge \"$pr_url\" --merge --delete-branch\n"
     );
     writeFileSync(
       join(good, ".github", "workflows", "pages.yml"),
@@ -341,7 +364,10 @@ function runSelfTest() {
     const badLeak = "/" + "Users" + "/alice/workspace";
     writeFileSync(join(bad, "AGENTS.md"), `# Bad\nPath: ${badLeak}\n`);
     writeFileSync(join(bad, "scripts", "signed-commit.mjs"), "// duplicate\n");
-    writeFileSync(join(bad, ".github", "workflows", "pages.yml"), "on:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n");
+    writeFileSync(
+      join(bad, ".github", "workflows", "pages.yml"),
+      "on:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh pr merge \"$pr_url\" --squash\n"
+    );
     const badRes = auditRepo(bad, "public-oss");
     assert.equal(badRes.ok, false);
     const failedIds = new Set(badRes.checks.filter((c) => !c.passed).map((c) => c.id));
@@ -352,6 +378,7 @@ function runSelfTest() {
       "public-license",
       "public-cla-workflow",
       "manual-pages-workflow",
+      "no-squash-merge-workflows",
     ]) {
       assert.ok(failedIds.has(expected), `Expected '${expected}' to fail, got: ${[...failedIds].join(", ")}`);
     }

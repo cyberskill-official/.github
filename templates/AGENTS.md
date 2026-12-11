@@ -15,7 +15,7 @@
 1. **No vendored `signed-commit.mjs`:** Always use `cyberskill-official/.github/actions/signed-commit@main` for automated GraphQL signed commits.
 2. **Release & Pages contract:** Merging to `main` runs CI only — never ship releases or Pages deploys on `push`. Use manual `workflow_dispatch` on `.github/workflows/publish.yml` following Monotonic CalVer (`vYYYY.M.INT`).
 3. **Public repo hygiene (if PUBLIC):** Never commit host file paths, secrets, or internal-only emails/handles. Keep `.github/workflows/cla.yml` read-only (`cla-check.yml@main`) and keep the CLA checkbox in PR templates.
-4. **Git & PR rules:** Never push directly to `main`. Sign all commits (`commit-identity`) and wait for 100% green CI before merging.
+4. **Git & PR rules:** Never push directly to `main`. Sign all commits (`commit-identity`), use merge commits only (`--merge`, never `--squash` or `--rebase`), and wait for 100% green CI before merging.
 
 ## Local Verification Commands
 
