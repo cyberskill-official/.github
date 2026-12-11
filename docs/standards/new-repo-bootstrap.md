@@ -65,8 +65,13 @@ GitHub's **Actions → New workflow** tab surfaces starter templates from [`work
 
 Run the deterministic org compliance auditor bundled with [`plugins/cyberskill-org-standards`](../../plugins/cyberskill-org-standards):
 
-```sh
-node <path-to-audit-org-repo.mjs> . --type <public-oss|public-lib|private-app|plugin-hub>
-```
+- From `cyberskill-official/.github` or `cyberskill-official/plugins`:
+  ```sh
+  node plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type <public-oss|public-lib|private-app|plugin-hub|auto>
+  ```
+- From a workspace using mirrored `.agents/skills/` (from `cyberskill-official/plugins`):
+  ```sh
+  node .agents/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type auto
+  ```
 
-Ensure all checks exit `0` before pushing your branch and opening a PR.
+Pass `--json` for structured JSON output or `--self-test` to verify the auditor's built-in checks. Ensure all checks exit `0` before pushing your branch and opening a PR.
