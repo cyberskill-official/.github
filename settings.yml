@@ -6,7 +6,7 @@
 # see docs/standards/release.md for the active contract.
 #
 # Actor IDs reference:
-#   Roles: 4=Write, 5=Maintain, 6=Admin
+#   Roles: 5=Repository admin (read back 2026-12-11, cyberos T-MERGE01-15); other ids not verified
 #   Apps:  GET /orgs/{org}/installations → "app_id"
 #   Docs:  https://docs.github.com/en/rest/orgs/rules
 rulesets:
@@ -22,7 +22,7 @@ rulesets:
         actor_type: DeployKey
         bypass_mode: always
       - actor_id: 5
-        actor_type: RepositoryRole  # Maintainer role
+        actor_type: RepositoryRole  # Repository admin role
         bypass_mode: always
       - actor_id: 2740
         actor_type: Integration  # semantic-release

@@ -1,6 +1,10 @@
 # Default owners for the entire .github org repo
 * @cyberskill-official/internal-products
 
+# The root CODEOWNERS file and the root .github/ folder (cyberos T-MERGE01-15)
+/CODEOWNERS @zintaen @Ryan-LT @Justin-CyberSkill
+/.github/ @zintaen @Ryan-LT @Justin-CyberSkill
+
 # Reusable Actions
 /actions/ @cyberskill-official/internal-products
 
@@ -18,8 +22,3 @@
 
 # Dependency management
 /renovate.json @cyberskill-official/internal-products
-
-
-# The root CODEOWNERS and a .github/ folder (cyberos T-MERGE01-15)
-/CODEOWNERS @zintaen @Ryan-LT @Justin-CyberSkill
-/.github/ @zintaen @Ryan-LT @Justin-CyberSkill
