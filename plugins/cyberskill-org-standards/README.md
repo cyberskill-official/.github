@@ -15,6 +15,22 @@ It equips AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Ant
 /plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
 ```
 
+## Usage
+
+Run the deterministic compliance auditor from `cyberskill-official/.github` or `cyberskill-official/plugins`:
+
+```sh
+node plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type <public-oss|public-lib|private-app|plugin-hub|auto>
+```
+
+Or from a workspace using mirrored `.agents/skills/`:
+
+```sh
+node .agents/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type auto
+```
+
+Use `--type auto` for repository type auto-detection, `--json` for structured JSON output, and `--self-test` to run the auditor's built-in test suite.
+
 ## Requirements & License
 
 - **Runtime:** Node.js 18+ (required only when running `scripts/audit-org-repo.mjs`).

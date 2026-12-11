@@ -48,4 +48,8 @@ Even when an AI agent opens a **brand-new empty repository** without an `AGENTS.
   ```text
   /plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
   ```
-- **Deterministic Compliance Auditor:** The skill bundles `scripts/audit-org-repo.mjs` (zero dependencies, Node 18+), which verifies `AGENTS.md`/`CLAUDE.md`, CLA workflows, manual-only `publish.yml`/`pages.yml`, absence of vendored `signed-commit.mjs` duplicates, host-path hygiene, and plugin manifests before an agent opens a PR.
+- **Deterministic Compliance Auditor:** The skill bundles `scripts/audit-org-repo.mjs` (zero dependencies, Node 18+), which verifies `AGENTS.md`/`CLAUDE.md`, CLA workflows, manual-only `publish.yml`/`pages.yml`, absence of vendored `signed-commit.mjs` duplicates, host-path hygiene, and plugin manifests before an agent opens a PR:
+  ```sh
+  node plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type <public-oss|public-lib|private-app|plugin-hub|auto>
+  ```
+  Workspaces using `cyberskill-official/plugins` can also run `node .agents/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type auto`, and pass `--json` or `--self-test` as needed.
