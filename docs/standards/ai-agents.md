@@ -44,9 +44,23 @@ When an AI agent works in **any** `cyberskill-official` repository:
 Even when an AI agent opens a **brand-new empty repository** without an `AGENTS.md` yet, it can load CyberSkill's rules automatically via the **`cyberskill-org-standards`** skill:
 
 - **CyberSkill Internal Hub (`.agents/skills/` & Claude Admin Console):** Automatically synced into `cyberskill-official/plugins` (which enables Claude Team/Enterprise *Sync from GitHub* and multi-agent `.agents/skills/cyberskill-org-standards/`).
-- **Standalone Claude Code CLI:**
+- **Claude Code Terminal CLI (1-line, auto-adds marketplace):**
+  ```sh
+  # Standalone from public repo (works for anyone)
+  claude plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
+
+  # Or from CyberSkill internal hub (org members)
+  claude plugin install cyberskill-org-standards --marketplace cyberskill-official/plugins
+  ```
+- **In-session Claude Code Slash Commands** *(add marketplace first, or fall back to `claude plugin marketplace add <path-to-local-plugins-clone>` if private GitHub auth fails)*:
   ```text
-  /plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
+  # CyberSkill Hub (org members)
+  /plugin marketplace add cyberskill-official/plugins
+  /plugin install cyberskill-org-standards@cyberskill-plugins
+
+  # Or standalone public repo
+  /plugin marketplace add cyberskill-official/.github
+  /plugin install cyberskill-org-standards@cyberskill-org-standards
   ```
 - **Deterministic Compliance Auditor:** The skill bundles `scripts/audit-org-repo.mjs` (zero dependencies, Node 18+), which verifies `AGENTS.md`/`CLAUDE.md`, CLA workflows, manual-only `publish.yml`/`pages.yml`, absence of vendored `signed-commit.mjs` duplicates, host-path hygiene, and plugin manifests before an agent opens a PR:
   ```sh

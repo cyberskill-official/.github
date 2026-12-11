@@ -152,7 +152,7 @@ Starter blueprints and agent tooling for onboarding new CyberSkill repositories:
 
 - **AI Agent Entry Points:** [`AGENTS.md`](../AGENTS.md) and [`CLAUDE.md`](../CLAUDE.md) for this repo; starter templates under [`templates/`](../templates) (`AGENTS.md`, `CLAUDE.md`, `CLA.md`).
 - **GitHub Workflow Templates:** [`workflow-templates/`](../workflow-templates) (`cla.yml`, `ci-node.yml`, `pages.yml`, `publish-calver.yml`) surfaced in GitHub **Actions → New workflow**.
-- **Org Standards Agent Plugin:** [`plugins/cyberskill-org-standards/`](../plugins/cyberskill-org-standards) (synced into `cyberskill-official/plugins` and installable standalone via `.claude-plugin/marketplace.json`), bundling [`audit-org-repo.mjs`](../plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs).
+- **Org Standards Agent Plugin:** [`plugins/cyberskill-org-standards/`](../plugins/cyberskill-org-standards) (synced automatically into `cyberskill-official/plugins` on `main` updates via [`.github/workflows/sync-org-standards-plugin.yml`](../.github/workflows/sync-org-standards-plugin.yml) and installable standalone via `.claude-plugin/marketplace.json`), bundling [`audit-org-repo.mjs`](../plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs).
 
 ## 📋 Other Config
 

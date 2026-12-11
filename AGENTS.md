@@ -8,7 +8,7 @@ Public organization-level governance Single Source of Truth (SSOT) for all [Cybe
 |---|---|---|
 | `actions/<name>/action.yml` | Composite GitHub Actions (`@main` rolling release) | Hand-edit; run `cli.py generate` after changing inputs/outputs/dependencies |
 | `actions/<name>/README.md` | Per-action docs generated from `action.yml` | **Auto-generated** by `scripts/cli.py generate` — never hand-edit |
-| `.github/workflows/` | `ci.yml`, `commit-identity.yml`, `cla-check.yml` | Hand-edit; requires SHA-pinning & `actionlint` parity |
+| `.github/workflows/` | `ci.yml`, `commit-identity.yml`, `cla-check.yml`, `sync-org-standards-plugin.yml` | Hand-edit; requires SHA-pinning & `actionlint` parity |
 | `docs/` (root level) | GitHub-inherited community health & legal files (`CLA.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`) + `ACTION_DEVELOPMENT.md`, `ARCHITECTURE.md`, `README.md`, `CHANGELOG.md` | Keep inherited files directly in `docs/`; Mermaid graph in `ARCHITECTURE.md` is auto-generated |
 | `docs/standards/` | Org-wide engineering, release (`CalVer`), CLA, commit-identity, AI-agent, and bootstrap standards | Public-safe only; never include internal secrets or personal handles |
 | `templates/` | Starter `AGENTS.md`, `CLAUDE.md`, `CLA.md` for new repos | Keep parameterized and public-safe |
