@@ -33,7 +33,7 @@ From canonical sources in `cyberskill-official/.github` (`templates/`, `workflow
    - Keep `.github/workflows/pages.yml` (if present) triggered **only** by `workflow_call` and `workflow_dispatch` (never `push`).
    - Pin all external `uses:` references to full 40-character commit SHAs.
 4. **Git & PR Discipline:**
-   - Never push directly to `main`. Sign all commits (`commit-identity`), wait for 100% green CI checks before merging, and avoid committing host paths or secrets.
+   - Never push directly to `main`. Sign all commits (`commit-identity`), use merge commits only (`--merge`; never `--squash` or `--rebase`) so original commit SHAs and signatures stay on `main`, wait for 100% green CI checks before merging, and avoid committing host paths or secrets.
 
 ## 3. Run the Deterministic Compliance Auditor
 

@@ -31,7 +31,7 @@ Public organization-level governance Single Source of Truth (SSOT) for all [Cybe
    - Keep `SKILL.md` frontmatter `description` `<= 1024` chars and `README.md` `>= 40` non-code words.
    - Never include inline download-and-run commands (`npx`, `npm i -g`, `curl | sh`, `git fetch`, `git clone`) or host file paths anywhere in `plugins/cyberskill-org-standards/`.
    - Bump `version` in both `plugins/cyberskill-org-standards/.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` whenever plugin contents change so `cyberskill-official/plugins` sync updates cleanly.
-5. **Git & PR governance:** Never push directly to `main`. All commits must be cryptographically signed and authored by a verified `cyberskill-official` org member (`commit-identity`).
+5. **Git & PR governance:** Never push directly to `main`. All commits must be cryptographically signed and authored by a verified `cyberskill-official` org member (`commit-identity`), and all PRs must use merge commits only (`--merge`, never `--squash` or `--rebase`) so original commit SHAs and signatures stay verifiable on `main`. Changes under `.github/` are also guarded by repository ruleset `protect-dotgithub-main` (`require_code_owner_review: true`, protecting CyberOS required workflows `gate.yml` and `review-evidence.yml`).
 
 ## Local Verification Commands
 

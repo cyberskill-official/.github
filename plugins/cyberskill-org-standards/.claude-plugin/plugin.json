@@ -1,6 +1,6 @@
 {
   "name": "cyberskill-org-standards",
-  "version": "2026.12.3",
+  "version": "2026.12.4",
   "description": "Bootstrap and audit CyberSkill repositories for AI-agent readiness (AGENTS.md/CLAUDE.md), Monotonic CalVer releases, read-only CLA checks, and shared signed-commit workflows.",
   "author": {
     "name": "CyberSkill",
