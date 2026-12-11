@@ -11,9 +11,31 @@ It equips AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Ant
 
 ## Install
 
-```text
-/plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
+### Terminal CLI (1-line, auto-adds marketplace)
+
+```sh
+# Standalone from public repo (works for anyone)
+claude plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
+
+# Or from CyberSkill internal hub (org members)
+claude plugin install cyberskill-org-standards --marketplace cyberskill-official/plugins
 ```
+
+### In-session Claude Code slash commands
+
+Add the marketplace first before installing by `@marketplace`:
+
+```text
+# CyberSkill Hub (org members)
+/plugin marketplace add cyberskill-official/plugins
+/plugin install cyberskill-org-standards@cyberskill-plugins
+
+# Or standalone public repo
+/plugin marketplace add cyberskill-official/.github
+/plugin install cyberskill-org-standards@cyberskill-org-standards
+```
+
+If private GitHub authentication to `cyberskill-official/plugins` fails, register a local checkout first (`claude plugin marketplace add <path-to-local-plugins-clone>`), then run `claude plugin install cyberskill-org-standards@cyberskill-plugins`.
 
 ## Usage
 
