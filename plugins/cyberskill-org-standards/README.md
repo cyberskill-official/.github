@@ -14,11 +14,11 @@ It equips AI coding agents (Claude Code, Codex, Cursor, Copilot, Gemini CLI, Ant
 ### Terminal CLI (1-line, auto-adds marketplace)
 
 ```sh
+# CyberSkill internal hub (org members — installs all CyberSkill skills as cyberskill:*)
+claude plugin install cyberskill --marketplace cyberskill-official/plugins
+
 # Standalone from public repo (works for anyone)
 claude plugin install cyberskill-org-standards --marketplace cyberskill-official/.github
-
-# Or from CyberSkill internal hub (org members)
-claude plugin install cyberskill-org-standards --marketplace cyberskill-official/plugins
 ```
 
 ### In-session Claude Code slash commands
@@ -28,27 +28,27 @@ Add the marketplace first before installing by `@marketplace`:
 ```text
 # CyberSkill Hub (org members)
 /plugin marketplace add cyberskill-official/plugins
-/plugin install cyberskill-org-standards@cyberskill-plugins
+/plugin install cyberskill@cyberskill-plugins
 
 # Or standalone public repo
 /plugin marketplace add cyberskill-official/.github
 /plugin install cyberskill-org-standards@cyberskill-org-standards
 ```
 
-If private GitHub authentication to `cyberskill-official/plugins` fails, register a local checkout first (`claude plugin marketplace add <path-to-local-plugins-clone>`), then run `claude plugin install cyberskill-org-standards@cyberskill-plugins`.
+If private GitHub authentication to `cyberskill-official/plugins` fails, register a local checkout first (`claude plugin marketplace add <path-to-local-plugins-clone>`), then run `claude plugin install cyberskill@cyberskill-plugins`.
 
 ## Usage
 
-Run the deterministic compliance auditor from `cyberskill-official/.github` or `cyberskill-official/plugins`:
+Run the deterministic compliance auditor from `cyberskill-official/.github`:
 
 ```sh
 node plugins/cyberskill-org-standards/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type <public-oss|public-lib|private-app|plugin-hub|auto>
 ```
 
-Or from a workspace using mirrored `.agents/skills/`:
+Or from a workspace using mirrored `.agents/skills/` from `cyberskill-official/plugins` (exposing `cyberskill:org-standards` cleanly alongside `cyberskill:dsaf`, `cyberskill:umlimator-diagram`, and `cyberskill:umlimator-map-repo`):
 
 ```sh
-node .agents/skills/cyberskill-org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type auto
+node .agents/skills/org-standards/scripts/audit-org-repo.mjs <target-repo-dir> --type auto
 ```
 
 Use `--type auto` for repository type auto-detection, `--json` for structured JSON output, and `--self-test` to run the auditor's built-in test suite.

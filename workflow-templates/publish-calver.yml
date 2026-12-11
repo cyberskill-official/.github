@@ -123,7 +123,7 @@ jobs:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           REPO: ${{ github.repository }}
           BASE: main
-          BRANCH: release/${{ needs.plan.outputs.tag }}
+          BRANCH: chore/release-${{ needs.plan.outputs.tag }}
           MESSAGE: "chore(release): ${{ needs.plan.outputs.tag }}"
 
       - name: Create signed release commit via GITHUB_TOKEN fallback
@@ -134,7 +134,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BASE: main
-          BRANCH: release/${{ needs.plan.outputs.tag }}
+          BRANCH: chore/release-${{ needs.plan.outputs.tag }}
           MESSAGE: "chore(release): ${{ needs.plan.outputs.tag }}"
 
       - name: Open release PR
@@ -144,7 +144,7 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           set -euo pipefail
-          branch="release/${TAG}"
+          branch="chore/release-${TAG}"
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "$branch" \
             --title "chore(release): ${TAG}" \
             --body "Automated release preparation for \`${TAG}\`." || true
