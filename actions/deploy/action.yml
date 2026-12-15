@@ -74,6 +74,7 @@ runs:
         _AUTH_PASSWORD: ${{ inputs.PASSWORD }}
         _AUTH_KEY: ${{ inputs.KEY }}
       run: |
+        set -euo pipefail
         if [[ -z "$_AUTH_PASSWORD" && -z "$_AUTH_KEY" ]]; then
           echo "::error::At least one authentication mechanism (PASSWORD or KEY) must be provided."
           exit 1
@@ -81,9 +82,12 @@ runs:
 
     - name: Prepare deployment scripts
       shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
       run: |
+        set -euo pipefail
         mkdir -p ./.cyberskill-deploy-tmp
-        cp -R "${{ github.action_path }}/../../scripts" ./.cyberskill-deploy-tmp/
+        cp -R "$ACTION_PATH/../../scripts" ./.cyberskill-deploy-tmp/
 
     - name: Push deployment scripts
       uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634  # v0.1.7
@@ -120,12 +124,13 @@ runs:
         envs: DEPLOY_PATH,DEPLOY_BRANCH,DEPLOY_APP_NAME,HEALTH_RETRIES,HEALTH_INTERVAL,BUILD_CMD,RELOAD_CMD,ALLOWED_PATHS
         script: |
           set -euo pipefail
+          trap 'rm -rf "/tmp/.cyberskill-deploy-${{ github.run_id }}"' EXIT
           # Pre-load profile if required
           if [ -f ~/.profile ]; then source ~/.profile; fi
           if [ -f ~/.nvm/nvm.sh ]; then source ~/.nvm/nvm.sh || true; fi
 
           # Call the packaged python CLI
-          python3 /tmp/.cyberskill-deploy-${{ github.run_id }}/scripts/cli.py deploy \
+          python3 "/tmp/.cyberskill-deploy-${{ github.run_id }}/scripts/cli.py" deploy \
             --path "$DEPLOY_PATH" \
             --branch "$DEPLOY_BRANCH" \
             --cmd "$BUILD_CMD" \
@@ -135,5 +140,9 @@ runs:
             --allowed-paths "$ALLOWED_PATHS" \
             ${DEPLOY_APP_NAME:+--app-name "$DEPLOY_APP_NAME"}
 
-          # Clean up
-          rm -rf /tmp/.cyberskill-deploy-${{ github.run_id }}
+    - name: Clean up temporary deployment scripts
+      if: always()
+      shell: bash
+      run: |
+        set -euo pipefail
+        rm -rf ./.cyberskill-deploy-tmp

@@ -392,6 +392,15 @@ def test_breaking_changes_removed_output(tmp_path):
     assert check_breaking_changes(str(base), str(pr)) is False
 
 
+def test_breaking_changes_removed_optional_input(tmp_path):
+    """Removing an optional input is also a breaking change."""
+    base = tmp_path / "base.yml"
+    pr = tmp_path / "pr.yml"
+    base.write_text(yaml.dump({"inputs": {"A": {"required": True}, "OPT": {"required": False, "default": "x"}}}))
+    pr.write_text(yaml.dump({"inputs": {"A": {"required": True}}}))
+    assert check_breaking_changes(str(base), str(pr)) is False
+
+
 # ---------------------------------------------------------------------------
 #  check_readme_actions
 # ---------------------------------------------------------------------------

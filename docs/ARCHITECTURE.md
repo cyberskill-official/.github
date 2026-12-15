@@ -87,7 +87,7 @@ All external `uses:` references are pinned to full 40-character commit SHAs (not
 
 ### Shared Git Auth via `git-auth` Action
 
-The `merge` and `rebase` actions share identical git identity/auth logic extracted into `actions/git-auth`. This composite action sets up `github-actions[bot]` identity and configures URL-embedded token auth. Callers add their own `if: always()` cleanup step to remove the token from the remote URL after use.
+The `merge` and `rebase` actions share identical git identity/auth logic extracted into `actions/git-auth`. This composite action sets up `github-actions[bot]` identity and configures `http.extraheader`-based token auth (neutralizing checkout-injected credentials across `actions/checkout` v4–v7). Callers add their own `if: always()` cleanup step to unset `http.https://github.com/.extraheader` and restore the remote URL after use.
 
 ## CI Pipeline
 
@@ -195,5 +195,5 @@ graph TD
 | Pattern | Used By | Location |
 |---------|---------|----------|
 | Git auth + cleanup | `merge`, `rebase` | `actions/git-auth` + `if: always()` cleanup step |
-| `upload-artifact` with SHA pin | `build`, `test`, `security-audit` | Same SHA: `@bbbca2ddaa5d...` |
+| `upload-artifact` with SHA pin | `build`, `test`, `security-audit` | Same SHA: `@cf430e030ddbb5...` (`v7.0.2`) |
 | `set -euo pipefail` | All actions with `run:` blocks | Convention (see [ACTION_DEVELOPMENT.md](ACTION_DEVELOPMENT.md#2-composite-action-standards)) |

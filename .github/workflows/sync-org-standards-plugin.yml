@@ -53,8 +53,9 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          payload="$(jq -nc --arg plugin "cyberskill-org-standards" --arg repo "$GITHUB_REPOSITORY" --arg ref "main" \
-            '{event_type: "sync-plugin", client_payload: {plugin: $plugin, repo: $repo, ref: $ref}}')"
+          payload="$(jq -nc --arg plugin "cyberskill-org-standards" --arg repo "$GITHUB_REPOSITORY" --arg ref "main" --arg sha "$SHA" \
+            '{event_type: "sync-plugin", client_payload: {plugin: $plugin, repo: $repo, ref: $ref, sha: $sha}}')"
           gh api repos/cyberskill-official/plugins/dispatches --method POST --input - <<< "$payload"

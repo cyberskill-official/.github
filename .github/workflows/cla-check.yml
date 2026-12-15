@@ -92,7 +92,7 @@ jobs:
           fi
 
           cla_regex='^[[:space:]]*-[[:space:]]*\[[xX]\][[:space:]]+.*(CLA\.md|CyberSkill CLA|Contributor License Agreement)'
-          if printf '%s\n' "$PR_BODY" | grep -Eiq "$cla_regex"; then
+          if grep -Eiq "$cla_regex" <<< "$PR_BODY"; then
             {
               echo "### CLA Check: Passed"
               echo

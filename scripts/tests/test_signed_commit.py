@@ -20,6 +20,19 @@ def test_signed_commit_self_test() -> None:
     assert "SIGNED_COMMIT_SELF_TEST_OK" in res.stdout
 
 
+def test_signed_commit_rejects_branch_equal_base() -> None:
+    """Verify signed-commit.mjs refuses --branch matching --base."""
+    script_path = os.path.join(ACTION_DIR, "signed-commit.mjs")
+    res = subprocess.run(
+        ["node", script_path, "--branch", "main", "--base", "main", "--message", "test"],
+        env={**os.environ, "GH_TOKEN": "dummy-token-for-validation"},
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode != 0
+    assert "equals --base" in res.stderr
+
+
 def test_signed_commit_action_schema() -> None:
     """Verify actions/signed-commit/action.yml declares expected inputs and outputs."""
     action_yml = os.path.join(ACTION_DIR, "action.yml")

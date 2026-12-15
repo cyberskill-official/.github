@@ -1,5 +1,6 @@
 import os
 import subprocess
+import sys
 
 import pytest
 
@@ -10,19 +11,19 @@ REPO_ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
 
 def test_lint_all() -> None:
     """Verify that lint-all successfully runs against the current repository state."""
-    res = subprocess.run(["python3", CLI_PATH, "lint-all"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, CLI_PATH, "lint-all"], capture_output=True, text=True)
     assert res.returncode == 0, f"lint-all failed:\\n{res.stdout}\\n{res.stderr}"
 
 
 def test_release_dry_run() -> None:
     """Verify that release --dry-run successfully executes without altering files."""
-    res = subprocess.run(["python3", CLI_PATH, "release", "--dry-run"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, CLI_PATH, "release", "--dry-run"], capture_output=True, text=True)
     assert res.returncode in (0, 1)
 
 
 def test_deploy_help() -> None:
     """Verify argparsing works for deploy."""
-    res = subprocess.run(["python3", CLI_PATH, "deploy", "--help"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, CLI_PATH, "deploy", "--help"], capture_output=True, text=True)
     assert res.returncode == 0
     assert "--path" in res.stdout
     assert "--branch" in res.stdout
@@ -30,13 +31,13 @@ def test_deploy_help() -> None:
 
 def test_generate_help() -> None:
     """Verify argparsing works for generate."""
-    res = subprocess.run(["python3", CLI_PATH, "generate", "--help"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, CLI_PATH, "generate", "--help"], capture_output=True, text=True)
     assert res.returncode == 0
 
 
 def test_generate_verify_help() -> None:
     """Verify argparsing works for generate-verify."""
-    res = subprocess.run(["python3", CLI_PATH, "generate-verify", "--help"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, CLI_PATH, "generate-verify", "--help"], capture_output=True, text=True)
     assert res.returncode == 0
     assert "generate-verify" in res.stdout.lower() or "generate" in res.stdout.lower()
 
@@ -44,14 +45,14 @@ def test_generate_verify_help() -> None:
 def test_verbose_and_quiet_flags() -> None:
     """Verify --verbose and --quiet flags are accepted."""
     for flag in ("--verbose", "--quiet", "-v", "-q"):
-        res = subprocess.run(["python3", CLI_PATH, flag, "lint-all"], capture_output=True, text=True)
+        res = subprocess.run([sys.executable, CLI_PATH, flag, "lint-all"], capture_output=True, text=True)
         assert res.returncode == 0, f"CLI failed with {flag}: {res.stderr}"
 
 
 def test_quiet_suppresses_info() -> None:
     """Verify --quiet suppresses informational output."""
-    normal = subprocess.run(["python3", CLI_PATH, "lint-all"], capture_output=True, text=True)
-    quiet = subprocess.run(["python3", CLI_PATH, "--quiet", "lint-all"], capture_output=True, text=True)
+    normal = subprocess.run([sys.executable, CLI_PATH, "lint-all"], capture_output=True, text=True)
+    quiet = subprocess.run([sys.executable, CLI_PATH, "--quiet", "lint-all"], capture_output=True, text=True)
     assert quiet.returncode == 0
     # Quiet output should be shorter (no info-level log messages)
     assert len(quiet.stdout) < len(normal.stdout)
@@ -120,7 +121,7 @@ def test_validate_branch_rejects_refs_prefix() -> None:
 
 def test_self_test_help() -> None:
     """Verify self-test --help is accepted by the CLI."""
-    res = subprocess.run(["python3", CLI_PATH, "self-test", "--help"], capture_output=True, text=True)
+    res = subprocess.run([sys.executable, CLI_PATH, "self-test", "--help"], capture_output=True, text=True)
     assert res.returncode == 0
     assert "self-test" in res.stdout.lower() or "local" in res.stdout.lower()
 
@@ -224,7 +225,7 @@ def test_breaking_changes_detects_removed_output(write_action_file) -> None:
     pr_path = write_action_file(pr_data)
 
     res = subprocess.run(
-        ["python3", CLI_PATH, "check-breaking", base_path, pr_path],
+        [sys.executable, CLI_PATH, "check-breaking", base_path, pr_path],
         capture_output=True,
         text=True,
     )

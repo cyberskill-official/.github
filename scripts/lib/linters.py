@@ -257,12 +257,15 @@ def check_breaking_changes(base_file: str, pr_file: str) -> bool:
     # Check input breaking changes
     base_inputs = base_data.get("inputs", {}) or {}
     pr_inputs = pr_data.get("inputs", {}) or {}
+    base_all_inputs = set(base_inputs.keys())
+    pr_all_inputs = set(pr_inputs.keys())
     base_required = set(get_required_input_names(base_inputs))
     pr_required = set(get_required_input_names(pr_inputs))
 
-    removed_inputs = base_required - pr_required
+    removed_inputs = base_all_inputs - pr_all_inputs
     for name in sorted(removed_inputs):
-        gh_annotation("error", f"REMOVED required input: {name} in {pr_file}")
+        kind = "required" if name in base_required else "optional"
+        gh_annotation("error", f"REMOVED {kind} input: {name} in {pr_file}")
         errors += 1
 
     added_inputs = pr_required - base_required

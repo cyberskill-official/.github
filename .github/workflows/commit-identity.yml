@@ -25,7 +25,7 @@ jobs:
       - name: Get org membership token from GitHub App
         id: app
         if: github.event_name == 'pull_request'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: Iv23lirUums4YiLpQukg
           private-key: ${{ secrets.COMMIT_IDENTITY_APP_KEY }}
@@ -59,7 +59,7 @@ jobs:
             local u="$1" hit code
             hit=$(awk -F'\t' -v u="$u" '$1==u{print $2}' "$member_cache")
             if [ -z "$hit" ]; then
-              code=$(curl -s -o /dev/null -w '%{http_code}' \
+              code=$(curl -sS --retry 3 --retry-delay 2 --connect-timeout 10 --max-time 20 -o /dev/null -w '%{http_code}' \
                 -H "Authorization: Bearer $MEMBERS_TOKEN" -H "Accept: application/vnd.github+json" \
                 "https://api.github.com/orgs/$ORG/members/$u")
               case "$code" in
@@ -95,7 +95,16 @@ jobs:
           while IFS=$'\x1f' read -r sha alogin aemail clogin cemail verified reason; do
             [ -z "$sha" ] && continue
             problems=()
+            if [ "$verified" != "true" ]; then
+              problems+=("not signed or signature not verified ($reason)")
+            fi
             if is_bot "$alogin" && { [ "$clogin" = "web-flow" ] || is_bot "$clogin"; }; then
+              if [ ${#problems[@]} -gt 0 ]; then
+                bad=$((bad + 1))
+                msg=$(printf '%s; ' "${problems[@]}"); msg=${msg%; }
+                echo "::error::$sha: $msg"
+                echo "| \`$sha\` | ${alogin:-$aemail} | $msg |" >> "$SUMMARY"
+              fi
               continue
             fi
             if [ -z "$alogin" ]; then
@@ -109,9 +118,6 @@ jobs:
               elif [ "$clogin" != "$alogin" ] && ! is_member "$clogin"; then
                 problems+=("committer email <$cemail> belongs to account '$clogin', which is not a $ORG member")
               fi
-            fi
-            if [ "$verified" != "true" ]; then
-              problems+=("not signed or signature not verified ($reason)")
             fi
             if [ ${#problems[@]} -gt 0 ]; then
               bad=$((bad + 1))

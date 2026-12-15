@@ -89,17 +89,25 @@ export function detectRepoType(rootDir) {
   if (existsSync(join(rootDir, "actions")) && existsSync(join(rootDir, ".github", "workflows", "cla-check.yml"))) {
     return "public-lib";
   }
+  const agentsPath = join(rootDir, "AGENTS.md");
+  const agentsPrivate = existsSync(agentsPath) && /\*\*PRIVATE\*\*|\bvisibility\s*:\s*PRIVATE\b/i.test(readText(agentsPath));
   const pkgPath = join(rootDir, "package.json");
   const hasLicense = existsSync(join(rootDir, "LICENSE"));
-  if (existsSync(pkgPath) && hasLicense) {
+  if (existsSync(pkgPath)) {
     try {
       const pkg = readJson(pkgPath);
-      if (existsSync(join(rootDir, ".github", "workflows", "publish.yml")) || pkg?.private !== true) {
+      if (pkg?.private === true && (String(pkg?.license || "").toUpperCase() === "UNLICENSED" || agentsPrivate)) {
+        return "private-app";
+      }
+      if (hasLicense && (existsSync(join(rootDir, ".github", "workflows", "publish.yml")) || pkg?.private !== true)) {
         return "public-oss";
       }
     } catch {
-      return "public-oss";
+      if (hasLicense) return "public-oss";
     }
+  }
+  if (agentsPrivate) {
+    return "private-app";
   }
   if (hasLicense || existsSync(join(rootDir, ".github", "workflows", "cla.yml"))) {
     return "public-lib";
@@ -141,18 +149,38 @@ export function auditRepo(targetDir, requestedType = "auto") {
       : `Remove vendored copy (${vendoredPaths.join(", ")}) and use cyberskill-official/.github/actions/signed-commit@main`
   );
 
-  // 3. No host path leaks in AGENTS.md / CLAUDE.md
+  // 3. No host path leaks in AGENTS.md / CLAUDE.md / README.md / plugins/
   const leakHits = [];
-  for (const rel of ["AGENTS.md", "CLAUDE.md"]) {
-    const abs = join(rootDir, rel);
-    if (!existsSync(abs)) continue;
+  const checkLeakFile = (rel, abs) => {
     const m = HOST_LEAK_RE.exec(readText(abs));
     if (m) leakHits.push(`${rel}: ${m[0]}`);
+  };
+  for (const rel of ["AGENTS.md", "CLAUDE.md", "README.md"]) {
+    const abs = join(rootDir, rel);
+    if (existsSync(abs)) checkLeakFile(rel, abs);
+  }
+  const pluginsLeakRoot = join(rootDir, "plugins");
+  if (existsSync(pluginsLeakRoot)) {
+    const leakTextExts = /\.(?:md|mjs|js|ts|py|json|yml|yaml|txt|sh)$/i;
+    const walkLeaks = (absDir, relDir) => {
+      for (const entry of readdirSync(absDir, { withFileTypes: true })) {
+        if (entry.isSymbolicLink() || entry.name === "node_modules" || entry.name === ".git") continue;
+        const abs = join(absDir, entry.name);
+        const rel = `${relDir}/${entry.name}`;
+        if (entry.isDirectory()) {
+          walkLeaks(abs, rel);
+        } else if (entry.isFile() && leakTextExts.test(entry.name)) {
+          if (entry.name === "audit-org-repo.mjs" || entry.name === "check-integrity.mjs") continue;
+          checkLeakFile(rel, abs);
+        }
+      }
+    };
+    walkLeaks(pluginsLeakRoot, "plugins");
   }
   record(
     "no-host-path-leaks",
     leakHits.length === 0,
-    leakHits.length === 0 ? "No host path leaks in agent instructions" : `Host path leak detected (${leakHits.join("; ")})`
+    leakHits.length === 0 ? "No host path leaks in agent instructions or plugins" : `Host path leak detected (${leakHits.join("; ")})`
   );
 
   // 4. Public repo LICENSE, CLA workflow, and PR template checkbox
@@ -198,24 +226,33 @@ export function auditRepo(targetDir, requestedType = "auto") {
     }
   }
 
-  // 5. Manual-only publish.yml + shared signed-commit action
-  const publishPath = join(rootDir, ".github", "workflows", "publish.yml");
-  if (existsSync(publishPath)) {
-    const pubText = readText(publishPath);
-    const onSection = extractOnSection(pubText);
-    const hasDispatch = /\bworkflow_dispatch\b/.test(onSection);
-    const hasPush = /^\s*push\s*:/m.test(onSection);
-    const usesSharedOrNone =
-      !/^\s{2}prepare\s*:/m.test(pubText) ||
-      (/cyberskill-official\/\.github\/actions\/signed-commit@main/.test(pubText) &&
-        !/node\s+(?:scripts|tools)\/signed-commit\.mjs/.test(pubText));
-    const ok = hasDispatch && !hasPush && usesSharedOrNone;
+  // 5. Manual-only release workflows + shared signed-commit action + chore/release- branch prefix
+  const releaseWorkflows = ["publish.yml", "npm-publish.yml", "release.yml"].filter((wf) =>
+    existsSync(join(rootDir, ".github", "workflows", wf))
+  );
+  if (releaseWorkflows.length > 0) {
+    const badReleaseWorkflows = [];
+    for (const wf of releaseWorkflows) {
+      const pubText = readText(join(rootDir, ".github", "workflows", wf));
+      const onSection = extractOnSection(pubText);
+      const hasDispatch = /\bworkflow_dispatch\b/.test(onSection);
+      const hasPush = /^\s*push\s*:/m.test(onSection);
+      const usesSharedOrNone =
+        !/^\s{2}prepare\s*:/m.test(pubText) ||
+        (/cyberskill-official\/\.github\/actions\/signed-commit@main/.test(pubText) &&
+          !/node\s+(?:scripts|tools)\/signed-commit\.mjs/.test(pubText));
+      const usesForbiddenReleaseBranch = /\bBRANCH\s*:\s*["']?release\//.test(pubText);
+      if (!hasDispatch || hasPush || !usesSharedOrNone || usesForbiddenReleaseBranch) {
+        badReleaseWorkflows.push(wf);
+      }
+    }
+    const ok = badReleaseWorkflows.length === 0;
     record(
       "manual-publish-workflow",
       ok,
       ok
-        ? ".github/workflows/publish.yml is manual workflow_dispatch-only and uses shared signed-commit action"
-        : ".github/workflows/publish.yml must trigger only on workflow_dispatch (no push) and use cyberskill-official/.github/actions/signed-commit@main"
+        ? `.github/workflows/${releaseWorkflows.join(", ")} is manual workflow_dispatch-only and compliant`
+        : `Release workflow violation in ${badReleaseWorkflows.join(", ")}: must trigger only on workflow_dispatch (no push), use actions/signed-commit@main, and avoid release/ branch prefix`
     );
   }
 
@@ -235,10 +272,11 @@ export function auditRepo(targetDir, requestedType = "auto") {
     );
   }
 
-  // 7. Merge-commits-only workflow hygiene (no gh pr merge --squash / --rebase)
+  // 7. Merge-commits-only workflow hygiene & SHA-pinned external actions
   const workflowsDir = join(rootDir, ".github", "workflows");
   if (existsSync(workflowsDir)) {
     const offendingWorkflows = [];
+    const unpinnedUses = [];
     for (const wf of readdirSync(workflowsDir, { withFileTypes: true })) {
       if (!wf.isFile() || !/\.(?:yml|yaml)$/i.test(wf.name)) continue;
       const lines = readText(join(workflowsDir, wf.name)).split(/\r?\n/);
@@ -248,6 +286,20 @@ export function auditRepo(targetDir, requestedType = "auto") {
         return /\bgh\s+pr\s+merge\b[^\n]*--(?:squash|rebase)\b/.test(trimmed);
       });
       if (hasDisallowedMergeFlag) offendingWorkflows.push(wf.name);
+
+      lines.forEach((raw, idx) => {
+        const trimmed = raw.trim();
+        if (!trimmed || trimmed.startsWith("#")) return;
+        const m = /^(?:-\s+)?uses:\s*([^\s#]+)/.exec(trimmed);
+        if (!m) return;
+        const ref = m[1].replace(/^["']|["']$/g, "");
+        if (ref.startsWith("./") || ref.startsWith("cyberskill-official/.github/") || ref.startsWith("docker://")) {
+          return;
+        }
+        if (!/@[0-9a-f]{40}$/i.test(ref)) {
+          unpinnedUses.push(`${wf.name}:${idx + 1} (${ref})`);
+        }
+      });
     }
     record(
       "no-squash-merge-workflows",
@@ -256,6 +308,13 @@ export function auditRepo(targetDir, requestedType = "auto") {
         ? ".github/workflows avoids --squash and --rebase on gh pr merge"
         : `Replace --squash/--rebase with --merge in .github/workflows/${offendingWorkflows.join(", ")}`
     );
+    record(
+      "sha-pinned-actions",
+      unpinnedUses.length === 0,
+      unpinnedUses.length === 0
+        ? "All external uses: references in .github/workflows are pinned to 40-char SHAs"
+        : `Unpinned external action(s): ${unpinnedUses.join(", ")}`
+    );
   }
 
   // 8. Marketplace & plugin manifests
@@ -263,10 +322,15 @@ export function auditRepo(targetDir, requestedType = "auto") {
   if (existsSync(marketplacePath)) {
     const errors = [];
     let manifest = null;
+    const marketplaceVersions = new Map();
     try {
       manifest = readJson(marketplacePath);
       if (!Array.isArray(manifest.plugins) || manifest.plugins.length === 0) {
         errors.push(".claude-plugin/marketplace.json must declare at least one plugin");
+      } else {
+        for (const mp of manifest.plugins) {
+          if (mp?.name && mp?.version) marketplaceVersions.set(mp.name, mp.version);
+        }
       }
     } catch (err) {
       errors.push(`Invalid .claude-plugin/marketplace.json: ${err instanceof Error ? err.message : String(err)}`);
@@ -283,10 +347,45 @@ export function auditRepo(targetDir, requestedType = "auto") {
           continue;
         }
         try {
-          readJson(pJsonPath);
+          const pJson = readJson(pJsonPath);
+          const expectedVer = marketplaceVersions.get(pJson.name || entry.name);
+          if (expectedVer && pJson.version !== expectedVer) {
+            errors.push(
+              `plugins/${entry.name}/.claude-plugin/plugin.json version (${pJson.version}) != marketplace.json (${expectedVer})`
+            );
+          }
         } catch (err) {
           errors.push(`Invalid plugins/${entry.name}/.claude-plugin/plugin.json: ${err instanceof Error ? err.message : String(err)}`);
         }
+
+        const iconPath = join(pDir, ".claude-plugin", "icon.png");
+        if (existsSync(iconPath)) {
+          const buf = readFileSync(iconPath);
+          const isPng = buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+          const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+          if (!isPng && !isJpeg) {
+            errors.push(`plugins/${entry.name}/.claude-plugin/icon.png is not a valid PNG/JPEG image`);
+          }
+          if (buf.length > 2 * 1024 * 1024) {
+            errors.push(`plugins/${entry.name}/.claude-plugin/icon.png exceeds 2 MiB (${buf.length} bytes)`);
+          }
+        }
+
+        const readmePath = join(pDir, "README.md");
+        if (!existsSync(readmePath)) {
+          errors.push(`plugins/${entry.name} missing README.md`);
+        } else {
+          const nonCodeWords = readText(readmePath)
+            .replace(/```[\s\S]*?```/g, " ")
+            .replace(/[#*_`>|[\]()!~-]/g, " ")
+            .trim()
+            .split(/\s+/)
+            .filter((w) => /[A-Za-z0-9]/.test(w)).length;
+          if (nonCodeWords < 40) {
+            errors.push(`plugins/${entry.name}/README.md has ${nonCodeWords} non-code words (need >= 40)`);
+          }
+        }
+
         const skillsDir = join(pDir, "skills");
         if (existsSync(skillsDir)) {
           for (const sd of readdirSync(skillsDir, { withFileTypes: true })) {
@@ -301,6 +400,10 @@ export function auditRepo(targetDir, requestedType = "auto") {
             if (!fm) {
               errors.push(`plugins/${entry.name}/skills/${sd.name}/SKILL.md missing YAML frontmatter`);
               continue;
+            }
+            const escapedSkill = sd.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            if (!new RegExp(`^name:[ \\t]*(?:["']${escapedSkill}["']|${escapedSkill})(?:[ \\t]+#.*)?[ \\t]*$`, "m").test(fm[1])) {
+              errors.push(`plugins/${entry.name}/skills/${sd.name}/SKILL.md frontmatter 'name' must match '${sd.name}'`);
             }
             const desc = extractSkillDescription(fm[1]);
             if (!desc || desc.length > MAX_SKILL_DESC) {
@@ -366,7 +469,7 @@ function runSelfTest() {
     writeFileSync(join(bad, "scripts", "signed-commit.mjs"), "// duplicate\n");
     writeFileSync(
       join(bad, ".github", "workflows", "pages.yml"),
-      "on:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - run: gh pr merge \"$pr_url\" --squash\n"
+      "on:\n  push:\n    branches: [main]\njobs:\n  deploy:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v7\n      - run: gh pr merge \"$pr_url\" --squash\n"
     );
     const badRes = auditRepo(bad, "public-oss");
     assert.equal(badRes.ok, false);
@@ -379,15 +482,22 @@ function runSelfTest() {
       "public-cla-workflow",
       "manual-pages-workflow",
       "no-squash-merge-workflows",
+      "sha-pinned-actions",
     ]) {
       assert.ok(failedIds.has(expected), `Expected '${expected}' to fail, got: ${[...failedIds].join(", ")}`);
     }
 
-    // 3. Private app without LICENSE/CLA passes
+    // 3. Private app without LICENSE/CLA passes (even with proprietary UNLICENSED LICENSE)
     const priv = join(baseTmp, "priv-app");
-    mkdirSync(priv, { recursive: true });
-    writeFileSync(join(priv, "AGENTS.md"), "# Internal App\n");
+    mkdirSync(join(priv, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(priv, "package.json"), JSON.stringify({ name: "@cyberskill/priv", private: true, license: "UNLICENSED" }));
+    writeFileSync(join(priv, "LICENSE"), "Proprietary\n");
+    writeFileSync(join(priv, "AGENTS.md"), "# Internal App\n\n**PRIVATE** repository.\n");
     writeFileSync(join(priv, "CLAUDE.md"), "@AGENTS.md\n");
+    writeFileSync(
+      join(priv, ".github", "workflows", "ci.yml"),
+      "on:\n  pull_request:\njobs:\n  ci:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n"
+    );
     const privRes = auditRepo(priv, "auto");
     assert.equal(privRes.repoType, "private-app");
     assert.equal(privRes.ok, true, JSON.stringify(privRes.checks));
