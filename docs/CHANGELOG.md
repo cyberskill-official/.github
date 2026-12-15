@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **docs/CONTRIBUTING.md & .github/PULL_REQUEST_TEMPLATE.md:** Standardized `CONTRIBUTING.md` as the org-wide default guide and added the CyberSkill CLA confirmation checkbox to the default PR template.
 - **docs/README.md, docs/ARCHITECTURE.md & settings.yml:** Documented org standards, governance/reusable workflows, live GitHub Org Rulesets, and marked `settings.yml` as legacy reference.
-- **scripts/lib/linters.py:** Added `CLA.md` enforcement to `check_community_health()` with unit tests.
+- **scripts/lib/linters.py:** Added `CLA.md` enforcement to `check_community_health()` with unit tests and flagged removed optional action inputs in `check_breaking_changes()`.
+- **Workflows, composite actions & `cyberskill-org-standards` (`2026.12.6`):** Enforced bot signature verification in `commit-identity.yml`, eliminated `SC2337` pipe races in `cla-check.yml` and `ci.yml`, tightened `ci.yml` triggers and `pin-checker` coverage, hardened `actions/signed-commit` (`branch !== base`, `signature.isValid` enforcement, HTTP retries/timeouts) and `actions/deploy` cleanup/strict mode, upgraded `workflow-templates/publish-calver.yml` and `audit-org-repo.mjs` (private repo detection, SHA pinning, manifest parity, host-path leak coverage), and updated `docs/standards/release.md`.
 
 ## [1.0.1] — 2026-04-16
 

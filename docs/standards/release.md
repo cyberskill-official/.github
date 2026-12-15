@@ -16,7 +16,7 @@ Organization-wide release and versioning contract for CyberSkill (`cyberskill-of
    - CyberSkill enforces `org-require-signed-commits` (`required_signatures`) and `org-commit-identity` (PR required, no direct push to `main`), and npm OIDC SLSA provenance binds tightly to the `GITHUB_SHA` that starts the run.
    - Running `publish.yml` handles both cases automatically via `mode`:
      - **Run #1 (`mode=prepare`):** If `version` is passed or `package.json`'s current version is already tagged, `publish.yml` runs `bump-version --release-notes`, creates a **GitHub-verified signed commit** via GraphQL `createCommitOnBranch`, opens `chore(release): v<ver>`, waits for `commit-identity`, merges into `main` (merge commit), and dispatches **Run #2** on the new `main` `HEAD`.
-     - **Run #2 (`mode=release`):** Runs fail-fast preflight (`plan`), full CI (`ci.yml`) on the exact release commit, manual gate (`environment: npm-release`), OIDC `npm publish --provenance`, tag + GitHub Release (`.plugin`, `-plugin.zip`, `SHA256SUMS.txt` when shipping plugins), and then fans out in parallel to floating major tag (`v2026`), GitHub Pages (`pages.yml`), and optional plugin hub dispatch.
+     - **Run #2 (`mode=release`):** Runs fail-fast preflight (`plan`), full CI (`ci.yml`) on the exact release commit, manual gate (`environment: npm-release`), OIDC `npm publish` (`--provenance` on public repos only; npm rejects `--provenance` with `E422` on private repositories), tag + GitHub Release (`.plugin`, `-plugin.zip`, `SHA256SUMS.txt` when shipping plugins), and then fans out in parallel to floating major tag (`v2026`), GitHub Pages (`pages.yml`), and optional plugin hub dispatch.
 
 ```mermaid
 flowchart LR
@@ -59,7 +59,7 @@ flowchart LR
 
 ### Transition & Exceptions
 
-1. **Legacy SemVer repositories:** Existing repositories still on SemVer (`vX.Y.Z`, such as `gam`, `cyberos`, and `design`) remain supported during their migration to Monotonic CalVer.
+1. **Legacy SemVer repositories:** Existing repositories still on SemVer (`vX.Y.Z`, such as `gam` and `cyberos`) remain supported during their migration to Monotonic CalVer.
 2. **`.github` composite actions:** Shared composite actions in `cyberskill-official/.github` follow a rolling `@main` consumption model rather than versioned tags for callers (see [Action Development Guide](../ACTION_DEVELOPMENT.md)).
 
 ### Version Pinning Contract
@@ -87,7 +87,8 @@ Before tagging or publishing, the repository's `bump-version` script (with `--ch
 - **`lock-tags` (tag deletion/update protection):** Moving a floating `vYYYY` major tag requires `secrets.FLOATING_TAG_TOKEN` (OrganizationAdmin bypass) or a manual update by an Organization Admin; `update-floating-tag` warns cleanly on `GH013` instead of failing the release.
 
 ### B. Required Environments
-- **`npm-release`:** Configured with required reviewers designated by organization maintainers and named in the npmjs.com OIDC Trusted Publisher for `@cyberskill/<pkg>` bound to workflow `publish.yml`.
+- **`npm-release`:** Configured in the npmjs.com OIDC Trusted Publisher for `@cyberskill/<pkg>` bound to workflow `publish.yml`. On public repositories (or GitHub Enterprise), add required reviewers designated by organization maintainers; on private repositories under GitHub Team plan, configure a `main` deployment branch policy (`required_reviewers` is only available on public repos) and omit `--provenance` on `npm publish`.
+- **`release-tags`:** Configured with a `main` deployment branch policy to hold `secrets.FLOATING_TAG_TOKEN` for updating floating `vYYYY` tags.
 - **`github-pages`:** Configured on `main` for GitHub Pages deployment.
 
 ### C. Optional Plugin Hub Dispatch (`notify-plugins`)

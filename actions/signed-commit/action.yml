@@ -53,7 +53,7 @@ runs:
         set -euo pipefail
 
         # shellcheck source=/dev/null
-        source "${{ github.action_path }}/../../scripts/validate-branch.sh"
+        source "$ACTION_PATH/../../scripts/validate-branch.sh"
 
         validate_branch "BRANCH" "$BRANCH"
         validate_branch "BASE" "$BASE"

@@ -177,8 +177,31 @@ function collectWorkingChanges(repoRoot, allowExecDowngrade) {
   return { additions, deletions: cleanDeletions };
 }
 
+const REQUEST_TIMEOUT_MS = 30_000;
+const RETRYABLE_HTTP_STATUS = new Set([429, 502, 503, 504]);
+const MAX_HTTP_ATTEMPTS = 3;
+
+function sleepMs(ms) {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function fetchWithRetry(url, init) {
+  for (let attempt = 1; attempt <= MAX_HTTP_ATTEMPTS; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      if (!RETRYABLE_HTTP_STATUS.has(res.status) || attempt === MAX_HTTP_ATTEMPTS) {
+        return res;
+      }
+      await res.text().catch(() => "");
+    } catch (err) {
+      if (attempt === MAX_HTTP_ATTEMPTS) throw err;
+    }
+    await sleepMs(attempt * 1500);
+  }
+}
+
 async function ghRest(method, path, token, body = null) {
-  const res = await fetch(`https://api.github.com${path}`, {
+  const res = await fetchWithRetry(`https://api.github.com${path}`, {
     method,
     headers: {
       Accept: "application/vnd.github+json",
@@ -199,7 +222,7 @@ async function ghRest(method, path, token, body = null) {
 }
 
 async function ghGraphql(query, variables, token) {
-  const res = await fetch("https://api.github.com/graphql", {
+  const res = await fetchWithRetry("https://api.github.com/graphql", {
     method: "POST",
     headers: {
       Accept: "application/vnd.github+json",
@@ -246,11 +269,23 @@ function inferRepoFromOrigin(repoRoot) {
   }
 }
 
+export function validateTargetBranch(branch, base) {
+  const cleanBranch = String(branch || "").trim();
+  const cleanBase = String(base || "main").trim() || "main";
+  if (!cleanBranch) {
+    throw new Error("Target --branch must not be empty.");
+  }
+  if (cleanBranch === cleanBase) {
+    throw new Error(`Refusing to create or reset branch '${cleanBranch}' because it equals --base '${cleanBase}'.`);
+  }
+}
+
 async function runCreateSignedCommit(opts) {
   const token = (process.env.GH_TOKEN || process.env.GITHUB_TOKEN || "").trim();
   if (!token) {
     throw new Error("Missing GH_TOKEN or GITHUB_TOKEN environment variable.");
   }
+  validateTargetBranch(opts.branch, opts.base);
   const repoRoot = execFileSync("git", ["rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
   const repo = opts.repo || process.env.GITHUB_REPOSITORY || inferRepoFromOrigin(repoRoot);
   if (!repo || !/^[^/]+\/[^/]+$/.test(repo)) {
@@ -339,6 +374,11 @@ async function runCreateSignedCommit(opts) {
     if (!commit?.oid) {
       throw new Error(`createCommitOnBranch returned no commit OID for chunk ${idx + 1}/${chunks.length}.`);
     }
+    if (commit?.signature?.isValid !== true) {
+      throw new Error(
+        `Commit ${commit.oid} created by createCommitOnBranch does not have a valid GitHub signature (state=${commit?.signature?.state || "unknown"}).`
+      );
+    }
     headOid = commit.oid;
     lastCommit = commit;
   }
@@ -399,6 +439,10 @@ function runSelfTest() {
     headline: "chore(release): v1.0.0",
     body: "Body text",
   });
+
+  validateTargetBranch("chore/release-v1.0.0", "main");
+  assert.throws(() => validateTargetBranch("main", "main"), /equals --base/);
+  assert.throws(() => validateTargetBranch("", "main"), /must not be empty/);
 
   console.log("SIGNED_COMMIT_SELF_TEST_OK");
 }
