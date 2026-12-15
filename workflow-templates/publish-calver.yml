@@ -46,6 +46,7 @@ jobs:
       - name: Determine prepare vs. release mode
         id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VER: ${{ inputs.version }}
         run: |
           set -euo pipefail
@@ -54,6 +55,9 @@ jobs:
             exit 1
           fi
 
+          git_auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+          echo "::add-mask::$git_auth_b64"
+
           cur_ver="$(node -p 'require("./package.json").version')"
           req_ver="${INPUT_VER#v}"
           req_ver="$(printf '%s' "$req_ver" | tr -d '[:space:]')"
@@ -61,7 +65,10 @@ jobs:
           check_tag_absent() {
             local tag_name="$1"
             set +e
-            git ls-remote --exit-code --tags origin -- "refs/tags/${tag_name}" >/dev/null 2>&1
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${git_auth_b64}" \
+              git ls-remote --exit-code --tags origin -- "refs/tags/${tag_name}" >/dev/null 2>&1
             local rc=$?
             set -e
             if [ "$rc" -eq 0 ]; then
@@ -366,9 +373,11 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -f "$major" "$TARGET_SHA"
-          auth="$(printf 'x-access-token:%s' "$TAG_TOKEN" | base64 -w0)"
+          auth="$(printf 'x-access-token:%s' "$TAG_TOKEN" | base64 | tr -d '\n')"
           echo "::add-mask::$auth"
-          if ! push_out="$(git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" push "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${major}" --force 2>&1)"; then
+          if ! push_out="$(GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${auth}" \
+            git push "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${major}" --force 2>&1)"; then
             echo "$push_out"
             if grep -qE "GH013|protected ref|without .*workflows.* permission" <<< "$push_out"; then
               echo "::warning::Could not force-move protected floating tag ${major} (configure FLOATING_TAG_TOKEN in release-tags)."
