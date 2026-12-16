@@ -1,0 +1,135 @@
+---
+name: 📊 Release Summary
+description: Write a consolidated release pipeline summary table and fail if any upstream stage did not succeed or skip
+inputs:
+  MODE:
+    description: Release plan mode ('prepare' or 'release')
+    required: true
+  VERSION:
+    description: Target release version without leading 'v'
+    required: false
+    default: ""
+  TAG:
+    description: Target git tag (v<version>)
+    required: false
+    default: ""
+  DRY_RUN:
+    description: Whether this run executed in dry-run mode ('true' or 'false')
+    required: false
+    default: "false"
+  PACKAGE_NAME:
+    description: Optional npm package name for linking in summary
+    required: false
+    default: ""
+  DOCS_URL:
+    description: Fallback docs URL displayed when PAGE_URL is empty
+    required: false
+    default: ""
+  PAGE_URL:
+    description: Deployed GitHub Pages URL from deploy-pages output
+    required: false
+    default: ""
+  NPM_TAG:
+    description: npm dist-tag published to (e.g. latest, next, maintenance-v2026)
+    required: false
+    default: ""
+  MAJOR_TAG:
+    description: Floating major tag name (e.g. v2026)
+    required: false
+    default: ""
+  PLAN_RESULT:
+    description: Result of plan job
+    required: false
+    default: "skipped"
+  PREPARE_RESULT:
+    description: Result of prepare job
+    required: false
+    default: "skipped"
+  CI_RESULT:
+    description: Result of ci job
+    required: false
+    default: "skipped"
+  PUBLISH_RESULT:
+    description: Result of publish job
+    required: false
+    default: "skipped"
+  FINALIZE_RESULT:
+    description: Result of finalize job
+    required: false
+    default: "skipped"
+  PAGES_RESULT:
+    description: Result of deploy-pages job
+    required: false
+    default: "skipped"
+  FAIL_ON_ERROR:
+    description: Exit non-zero if any stage result is not 'success' or 'skipped' ('true' or 'false')
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - name: Write release summary and validate stage outcomes
+      shell: bash
+      env:
+        MODE: ${{ inputs.MODE }}
+        VERSION: ${{ inputs.VERSION }}
+        TAG: ${{ inputs.TAG }}
+        DRY_RUN: ${{ inputs.DRY_RUN }}
+        PACKAGE_NAME: ${{ inputs.PACKAGE_NAME }}
+        DOCS_URL: ${{ inputs.DOCS_URL }}
+        PAGE_URL: ${{ inputs.PAGE_URL }}
+        NPM_TAG: ${{ inputs.NPM_TAG }}
+        MAJOR_TAG: ${{ inputs.MAJOR_TAG }}
+        PLAN_RESULT: ${{ inputs.PLAN_RESULT }}
+        PREPARE_RESULT: ${{ inputs.PREPARE_RESULT }}
+        CI_RESULT: ${{ inputs.CI_RESULT }}
+        PUBLISH_RESULT: ${{ inputs.PUBLISH_RESULT }}
+        FINALIZE_RESULT: ${{ inputs.FINALIZE_RESULT }}
+        PAGES_RESULT: ${{ inputs.PAGES_RESULT }}
+        FAIL_ON_ERROR: ${{ inputs.FAIL_ON_ERROR }}
+      run: |
+        set -euo pipefail
+
+        npm_detail="\`${NPM_TAG:-n/a}\`"
+        if [ -n "$PACKAGE_NAME" ] && [ -n "$VERSION" ]; then
+          npm_detail="https://www.npmjs.com/package/${PACKAGE_NAME}/v/${VERSION} (\`${NPM_TAG:-n/a}\`)"
+        fi
+        release_detail="\`${TAG:-n/a}\`"
+        if [ -n "$TAG" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+          release_detail="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+        fi
+        pages_detail="${PAGE_URL:-${DOCS_URL:-n/a}}"
+
+        {
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "### [DRY RUN] Release Summary — \`${TAG:-${VERSION:-unknown}}\`"
+          else
+            echo "### Release Summary — \`${TAG:-${VERSION:-unknown}}\`"
+          fi
+          echo ""
+          echo "- **Mode:** \`${MODE:-unknown}\` (\`dry_run=${DRY_RUN}\`)"
+          if [ -n "$MAJOR_TAG" ]; then
+            echo "- **Floating Major Tag:** \`${MAJOR_TAG}\`"
+          fi
+          echo ""
+          echo "| Stage | Result | Details |"
+          echo "| --- | --- | --- |"
+          echo "| Plan | ${PLAN_RESULT} | \`${TAG:-${VERSION:-n/a}}\` |"
+          echo "| Prepare | ${PREPARE_RESULT} | Release PR / bump |"
+          echo "| CI | ${CI_RESULT} | Release SHA verification |"
+          echo "| npm Publish | ${PUBLISH_RESULT} | ${npm_detail} |"
+          echo "| Finalize (Release & Tags) | ${FINALIZE_RESULT} | ${release_detail} |"
+          echo "| GitHub Pages | ${PAGES_RESULT} | ${pages_detail} |"
+        } >> "$GITHUB_STEP_SUMMARY"
+
+        if [ "$FAIL_ON_ERROR" = "true" ]; then
+          for res in "$PLAN_RESULT" "$PREPARE_RESULT" "$CI_RESULT" "$PUBLISH_RESULT" "$FINALIZE_RESULT" "$PAGES_RESULT"; do
+            case "$res" in
+              success|skipped) ;;
+              *)
+                echo "::error::Release pipeline failed (job result=${res})."
+                exit 1
+                ;;
+            esac
+          done
+        fi

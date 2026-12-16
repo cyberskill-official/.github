@@ -1,0 +1,115 @@
+---
+name: Release Plan
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Optional release version override
+        required: false
+        type: string
+        default: ""
+      package-json:
+        description: Path to package.json containing the current version
+        required: false
+        type: string
+        default: "package.json"
+      version-scheme:
+        description: Version validation scheme ('calver' or 'semver')
+        required: false
+        type: string
+        default: "calver"
+      promote-latest:
+        description: Allow entering release mode even if the current tag exists
+        required: false
+        type: boolean
+        default: false
+      check-release-notes:
+        description: Verify RELEASE_NOTES.md contains a non-empty section for the version
+        required: false
+        type: boolean
+        default: false
+      release-notes-path:
+        description: Path to release notes markdown file
+        required: false
+        type: string
+        default: "RELEASE_NOTES.md"
+      preflight-command:
+        description: Optional shell command to run in release mode
+        required: false
+        type: string
+        default: ""
+      allowed-branch:
+        description: Branch allowed to trigger releases
+        required: false
+        type: string
+        default: "main"
+      runs-on:
+        description: Runner label for the plan job
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      node-version:
+        description: Node.js version (ignored when node-version-file is set)
+        required: false
+        type: string
+        default: "24"
+      node-version-file:
+        description: Optional path to .nvmrc or Node version file
+        required: false
+        type: string
+        default: ""
+    outputs:
+      mode:
+        description: Planned mode ('prepare' or 'release')
+        value: ${{ jobs.plan.outputs.mode }}
+      version:
+        description: Target release version without leading 'v'
+        value: ${{ jobs.plan.outputs.version }}
+      tag:
+        description: Target git tag (v<version>)
+        value: ${{ jobs.plan.outputs.tag }}
+      is_prerelease:
+        description: Whether the target version carries a prerelease suffix
+        value: ${{ jobs.plan.outputs.is_prerelease }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan Release
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      mode: ${{ steps.plan.outputs.mode }}
+      version: ${{ steps.plan.outputs.version }}
+      tag: ${{ steps.plan.outputs.tag }}
+      is_prerelease: ${{ steps.plan.outputs.is_prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+          node-version-file: ${{ inputs.node-version-file }}
+
+      - name: Determine release plan
+        id: plan
+        uses: cyberskill-official/.github/actions/release-plan@main
+        with:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          PACKAGE_JSON: ${{ inputs.package-json }}
+          VERSION_SCHEME: ${{ inputs.version-scheme }}
+          PROMOTE_LATEST: ${{ inputs.promote-latest }}
+          CHECK_RELEASE_NOTES: ${{ inputs.check-release-notes }}
+          RELEASE_NOTES_PATH: ${{ inputs.release-notes-path }}
+          PREFLIGHT_COMMAND: ${{ inputs.preflight-command }}
+          ALLOWED_BRANCH: ${{ inputs.allowed-branch }}

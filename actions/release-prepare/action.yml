@@ -1,0 +1,326 @@
+---
+name: 🛠️ Release Prepare
+description: Run release preparation command, create a signed release PR, optionally auto-merge, and dispatch the release workflow
+inputs:
+  TARGET_VER:
+    description: Target release version without leading 'v'
+    required: true
+  TARGET_TAG:
+    description: Target git tag (v<version>)
+    required: true
+  PREPARE_COMMAND:
+    description: Shell command to bump versions and sync release artifacts (receives TARGET_VER and TARGET_TAG)
+    required: true
+  GH_TOKEN:
+    description: Fallback GitHub token when App credentials are unavailable
+    required: true
+  APP_ID:
+    description: Optional GitHub App client ID for auto-merge and workflow dispatch
+    required: false
+    default: ""
+  APP_PRIVATE_KEY:
+    description: Optional GitHub App private key for auto-merge and workflow dispatch
+    required: false
+    default: ""
+  DRY_RUN:
+    description: Set to 'true' to run PREPARE_COMMAND and print git status without creating commits or PRs
+    required: false
+    default: "false"
+  SKIP_PAGES:
+    description: "Value forwarded to workflow_dispatch skip_pages input on Run #2"
+    required: false
+    default: "false"
+  PROMOTE_LATEST:
+    description: Value forwarded to workflow_dispatch promote_latest input when PASS_PROMOTE_LATEST is 'true'
+    required: false
+    default: "false"
+  PASS_PROMOTE_LATEST:
+    description: "Set to 'true' to pass -f promote_latest on Run #2 dispatch"
+    required: false
+    default: "false"
+  ALLOW_EXEC_DOWNGRADE:
+    description: Forwarded to actions/signed-commit ALLOW_EXEC_DOWNGRADE input
+    required: false
+    default: "false"
+  BASE_BRANCH:
+    description: Target base branch for the release preparation PR
+    required: false
+    default: "main"
+  WORKFLOW_FILE:
+    description: Workflow filename to dispatch after merging the preparation PR
+    required: false
+    default: "publish.yml"
+  MERGE_POLL_ATTEMPTS:
+    description: Maximum attempts polling PR mergeStateStatus before attempting merge
+    required: false
+    default: "60"
+  MERGE_POLL_INTERVAL:
+    description: Seconds to wait between mergeStateStatus poll attempts
+    required: false
+    default: "10"
+outputs:
+  pr_url:
+    description: URL of the created or reused release preparation PR (empty on dry-run)
+    value: ${{ steps.pr_merge.outputs.pr_url }}
+  merged:
+    description: Whether the release preparation PR merged cleanly ('true' or 'false')
+    value: ${{ steps.pr_merge.outputs.merged }}
+  dispatched:
+    description: Whether the release workflow was dispatched on BASE_BRANCH ('true' or 'false')
+    value: ${{ steps.pr_merge.outputs.dispatched }}
+  commit_sha:
+    description: Signed commit SHA created on the release preparation branch (empty if unchanged or dry-run)
+    value: ${{ steps.pr_merge.outputs.commit_sha }}
+runs:
+  using: "composite"
+  steps:
+    - name: Run release preparation command
+      id: run_prepare
+      shell: bash
+      env:
+        TARGET_VER: ${{ inputs.TARGET_VER }}
+        TARGET_TAG: ${{ inputs.TARGET_TAG }}
+        PREPARE_COMMAND: ${{ inputs.PREPARE_COMMAND }}
+        DRY_RUN: ${{ inputs.DRY_RUN }}
+        BASE_BRANCH: ${{ inputs.BASE_BRANCH }}
+        ALLOW_EXEC_DOWNGRADE: ${{ inputs.ALLOW_EXEC_DOWNGRADE }}
+        MERGE_POLL_ATTEMPTS: ${{ inputs.MERGE_POLL_ATTEMPTS }}
+        MERGE_POLL_INTERVAL: ${{ inputs.MERGE_POLL_INTERVAL }}
+      run: |
+        set -euo pipefail
+        # shellcheck source=/dev/null
+        source "${{ github.action_path }}/../../scripts/validate-branch.sh"
+        validate_branch "BASE_BRANCH" "$BASE_BRANCH"
+
+        if [ -z "$TARGET_VER" ] || [ -z "$TARGET_TAG" ]; then
+          echo "::error::TARGET_VER and TARGET_TAG must not be empty."
+          exit 1
+        fi
+        if [ "$ALLOW_EXEC_DOWNGRADE" != "true" ] && [ "$ALLOW_EXEC_DOWNGRADE" != "false" ]; then
+          echo "::error::ALLOW_EXEC_DOWNGRADE must be 'true' or 'false', got '${ALLOW_EXEC_DOWNGRADE}'."
+          exit 1
+        fi
+        if ! [[ "$MERGE_POLL_ATTEMPTS" =~ ^[1-9][0-9]*$ ]]; then
+          echo "::error::MERGE_POLL_ATTEMPTS must be a positive integer, got '${MERGE_POLL_ATTEMPTS}'."
+          exit 1
+        fi
+        if ! [[ "$MERGE_POLL_INTERVAL" =~ ^[0-9]+$ ]]; then
+          echo "::error::MERGE_POLL_INTERVAL must be a non-negative integer, got '${MERGE_POLL_INTERVAL}'."
+          exit 1
+        fi
+
+        export TARGET_VER TARGET_TAG
+        bash -euo pipefail -c "$PREPARE_COMMAND"
+
+        if [ "$DRY_RUN" = "true" ]; then
+          echo "=== [DRY RUN] Modified files for ${TARGET_TAG} ==="
+          git status --short
+          {
+            echo "### [DRY RUN] Prepare Release \`${TARGET_TAG}\`"
+            echo ""
+            echo "Release preparation passed locally without creating a PR."
+            echo ""
+            echo '```text'
+            git status --short
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Check GitHub App credentials
+      id: app_check
+      if: ${{ inputs.DRY_RUN != 'true' }}
+      shell: bash
+      env:
+        APP_ID: ${{ inputs.APP_ID }}
+        APP_PRIVATE_KEY: ${{ inputs.APP_PRIVATE_KEY }}
+      run: |
+        set -euo pipefail
+        if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::Release GitHub App credentials not configured; opening signed PR for manual merge."
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Generate GitHub App installation token
+      id: app_token
+      if: ${{ inputs.DRY_RUN != 'true' && steps.app_check.outputs.configured == 'true' }}
+      continue-on-error: true
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+      with:
+        client-id: ${{ inputs.APP_ID }}
+        private-key: ${{ inputs.APP_PRIVATE_KEY }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ github.event.repository.name }}
+
+    - name: Create signed release commit via GitHub App
+      id: app_commit
+      if: ${{ inputs.DRY_RUN != 'true' && steps.app_token.outputs.token != '' }}
+      continue-on-error: true
+      uses: cyberskill-official/.github/actions/signed-commit@main
+      with:
+        GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        REPO: ${{ github.repository }}
+        BASE: ${{ inputs.BASE_BRANCH }}
+        BRANCH: chore/release-${{ inputs.TARGET_TAG }}
+        MESSAGE: "chore(release): ${{ inputs.TARGET_TAG }}"
+        ALLOW_EXEC_DOWNGRADE: ${{ inputs.ALLOW_EXEC_DOWNGRADE }}
+
+    - name: Create signed release commit via fallback token
+      id: fallback_commit
+      if: ${{ inputs.DRY_RUN != 'true' && steps.app_commit.outcome != 'success' }}
+      uses: cyberskill-official/.github/actions/signed-commit@main
+      with:
+        GH_TOKEN: ${{ inputs.GH_TOKEN }}
+        REPO: ${{ github.repository }}
+        BASE: ${{ inputs.BASE_BRANCH }}
+        BRANCH: chore/release-${{ inputs.TARGET_TAG }}
+        MESSAGE: "chore(release): ${{ inputs.TARGET_TAG }}"
+        ALLOW_EXEC_DOWNGRADE: ${{ inputs.ALLOW_EXEC_DOWNGRADE }}
+
+    - name: Open release PR, merge, and dispatch release run
+      id: pr_merge
+      shell: bash
+      env:
+        DRY_RUN: ${{ inputs.DRY_RUN }}
+        APP_TOKEN: ${{ steps.app_token.outputs.token }}
+        DEFAULT_TOKEN: ${{ inputs.GH_TOKEN }}
+        SIGNED_BY_APP: ${{ steps.app_commit.outcome == 'success' }}
+        APP_SHA: ${{ steps.app_commit.outputs.commit_sha }}
+        APP_CHANGED: ${{ steps.app_commit.outputs.changed }}
+        FALLBACK_SHA: ${{ steps.fallback_commit.outputs.commit_sha }}
+        FALLBACK_CHANGED: ${{ steps.fallback_commit.outputs.changed }}
+        TARGET_TAG: ${{ inputs.TARGET_TAG }}
+        BASE_BRANCH: ${{ inputs.BASE_BRANCH }}
+        WORKFLOW_FILE: ${{ inputs.WORKFLOW_FILE }}
+        SKIP_PAGES: ${{ inputs.SKIP_PAGES }}
+        PROMOTE_LATEST: ${{ inputs.PROMOTE_LATEST }}
+        PASS_PROMOTE_LATEST: ${{ inputs.PASS_PROMOTE_LATEST }}
+        POLL_ATTEMPTS: ${{ inputs.MERGE_POLL_ATTEMPTS }}
+        POLL_INTERVAL: ${{ inputs.MERGE_POLL_INTERVAL }}
+      run: |
+        set -euo pipefail
+        emit_res() {
+          {
+            echo "pr_url=$1"
+            echo "merged=$2"
+            echo "dispatched=$3"
+            echo "commit_sha=$4"
+          } >> "$GITHUB_OUTPUT"
+        }
+
+        if [ "$DRY_RUN" = "true" ]; then
+          emit_res "" "false" "false" ""
+          exit 0
+        fi
+
+        commit_sha="$FALLBACK_SHA"
+        changed="$FALLBACK_CHANGED"
+        signed_by_app="$SIGNED_BY_APP"
+        if [ "$signed_by_app" = "true" ]; then
+          commit_sha="$APP_SHA"
+          changed="$APP_CHANGED"
+        fi
+
+        if [ "$changed" != "true" ] || [ -z "$commit_sha" ]; then
+          echo "::notice::No working tree changes produced for ${TARGET_TAG}; skipping PR creation."
+          emit_res "" "false" "false" ""
+          exit 0
+        fi
+
+        branch="chore/release-${TARGET_TAG}"
+        pr_token="$DEFAULT_TOKEN"
+        if [ "$signed_by_app" = "true" ]; then
+          pr_token="$APP_TOKEN"
+        fi
+
+        base_sha="$(GH_TOKEN="$pr_token" gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BASE_BRANCH}" --jq .object.sha 2>/dev/null || echo "${GITHUB_SHA}")"
+
+        pr_url="$(GH_TOKEN="$pr_token" gh pr list --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$branch" --state open --json url --jq '.[0].url' 2>/dev/null || true)"
+        if [ -z "$pr_url" ]; then
+          if ! pr_url="$(GH_TOKEN="$pr_token" gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$branch" \
+            --title "chore(release): ${TARGET_TAG}" \
+            --body "Automated release preparation for \`${TARGET_TAG}\`.")"; then
+            pr_token="$DEFAULT_TOKEN"
+            signed_by_app="false"
+            pr_url="$(GH_TOKEN="$pr_token" gh pr list --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$branch" --state open --json url --jq '.[0].url' 2>/dev/null || true)"
+            if [ -z "$pr_url" ]; then
+              pr_url="$(GH_TOKEN="$pr_token" gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE_BRANCH" --head "$branch" \
+                --title "chore(release): ${TARGET_TAG}" \
+                --body "Automated release preparation for \`${TARGET_TAG}\`.")"
+            fi
+          fi
+        else
+          GH_TOKEN="$pr_token" gh pr edit "$pr_url" --repo "$GITHUB_REPOSITORY" --title "chore(release): ${TARGET_TAG}" >/dev/null 2>&1 || true
+        fi
+        echo "Release PR: ${pr_url}"
+
+        if [ "$signed_by_app" != "true" ]; then
+          {
+            echo "### Release PR Opened: \`${TARGET_TAG}\`"
+            echo ""
+            echo "- **Pull Request:** ${pr_url}"
+            echo "- **Next step:** Merge the PR into \`${BASE_BRANCH}\`, then manually dispatch \`${WORKFLOW_FILE}\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+          emit_res "$pr_url" "false" "false" "$commit_sha"
+          exit 0
+        fi
+
+        merged="false"
+        for _ in $(seq 1 "$POLL_ATTEMPTS"); do
+          pr_json="$(GH_TOKEN="$APP_TOKEN" gh pr view "$pr_url" --repo "$GITHUB_REPOSITORY" --json state,mergeStateStatus 2>/dev/null || echo "{}")"
+          pr_state="$(printf '%s' "$pr_json" | jq -r '.state // ""')"
+          mstate="$(printf '%s' "$pr_json" | jq -r '.mergeStateStatus // ""')"
+          if [ "$pr_state" = "MERGED" ]; then
+            merged="true"
+            break
+          fi
+          if [ "$mstate" = "CLEAN" ]; then
+            break
+          fi
+          sleep "$POLL_INTERVAL"
+        done
+
+        if [ "$merged" != "true" ]; then
+          if GH_TOKEN="$APP_TOKEN" gh pr merge "$pr_url" --repo "$GITHUB_REPOSITORY" --merge --delete-branch; then
+            for _ in $(seq 1 12); do
+              cur_base_sha="$(GH_TOKEN="$APP_TOKEN" gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${BASE_BRANCH}" --jq .object.sha 2>/dev/null || true)"
+              if [ -n "$cur_base_sha" ] && [ "$cur_base_sha" != "$base_sha" ]; then
+                merged="true"
+                break
+              fi
+              sleep 3
+            done
+          else
+            GH_TOKEN="$APP_TOKEN" gh pr merge "$pr_url" --repo "$GITHUB_REPOSITORY" --auto --merge --delete-branch || true
+          fi
+        fi
+
+        dispatched="false"
+        if [ "$merged" = "true" ]; then
+          dispatch_args=(workflow run "$WORKFLOW_FILE" --repo "$GITHUB_REPOSITORY" --ref "$BASE_BRANCH" -f "skip_pages=${SKIP_PAGES}")
+          if [ "$PASS_PROMOTE_LATEST" = "true" ]; then
+            dispatch_args+=(-f "promote_latest=${PROMOTE_LATEST}")
+          fi
+          if GH_TOKEN="$APP_TOKEN" gh "${dispatch_args[@]}"; then
+            dispatched="true"
+            {
+              echo "### Prepared & Dispatched Release \`${TARGET_TAG}\`"
+              echo ""
+              echo "- **Merged PR:** ${pr_url}"
+              echo "- **Next step:** Approve \`npm-release\` in the dispatched \`${WORKFLOW_FILE}\` run on \`${BASE_BRANCH}\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+            emit_res "$pr_url" "$merged" "$dispatched" "$commit_sha"
+            exit 0
+          else
+            echo "::warning::Merged ${pr_url}, but App token lacked Actions:write to dispatch ${WORKFLOW_FILE} automatically."
+          fi
+        fi
+
+        {
+          echo "### Release PR Ready: \`${TARGET_TAG}\`"
+          echo ""
+          echo "- **Pull Request:** ${pr_url} (merged=${merged})"
+          echo "- **Next step:** Once merged into \`${BASE_BRANCH}\`, run \`${WORKFLOW_FILE}\` on \`${BASE_BRANCH}\`."
+        } >> "$GITHUB_STEP_SUMMARY"
+        emit_res "$pr_url" "$merged" "$dispatched" "$commit_sha"

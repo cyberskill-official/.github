@@ -1,0 +1,214 @@
+---
+name: 📋 Release Plan
+description: Determine prepare vs. release mode, validate version format, check tag state, and run optional preflight checks
+inputs:
+  GH_TOKEN:
+    description: GitHub token used for transient authenticated git ls-remote tag inspection
+    required: true
+  INPUT_VERSION:
+    description: Optional requested version (CalVer or SemVer, with or without leading 'v')
+    required: false
+    default: ""
+  PACKAGE_JSON:
+    description: Path to the package.json holding the current version
+    required: false
+    default: "package.json"
+  VERSION_SCHEME:
+    description: Version validation scheme ('calver' or 'semver')
+    required: false
+    default: "calver"
+  PROMOTE_LATEST:
+    description: Set to 'true' to allow entering release mode even if the current tag already exists
+    required: false
+    default: "false"
+  CHECK_RELEASE_NOTES:
+    description: Set to 'true' to verify a non-empty '## v<version>' section exists in RELEASE_NOTES_PATH during release mode
+    required: false
+    default: "false"
+  RELEASE_NOTES_PATH:
+    description: Path to release notes markdown file checked when CHECK_RELEASE_NOTES is 'true'
+    required: false
+    default: "RELEASE_NOTES.md"
+  PREFLIGHT_COMMAND:
+    description: Optional shell command to run in release mode after release-notes validation
+    required: false
+    default: ""
+  ALLOWED_BRANCH:
+    description: Branch name allowed to trigger releases (empty skips branch check)
+    required: false
+    default: "main"
+outputs:
+  mode:
+    description: Planned workflow mode ('prepare' or 'release')
+    value: ${{ steps.plan.outputs.mode }}
+  version:
+    description: Target release version without leading 'v'
+    value: ${{ steps.plan.outputs.version }}
+  tag:
+    description: Target git tag (v<version>)
+    value: ${{ steps.plan.outputs.tag }}
+  is_prerelease:
+    description: Whether the target version carries a prerelease suffix ('true' or 'false')
+    value: ${{ steps.plan.outputs.is_prerelease }}
+runs:
+  using: "composite"
+  steps:
+    - name: Plan release mode and target version
+      id: plan
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.GH_TOKEN }}
+        INPUT_VERSION: ${{ inputs.INPUT_VERSION }}
+        PACKAGE_JSON: ${{ inputs.PACKAGE_JSON }}
+        VERSION_SCHEME: ${{ inputs.VERSION_SCHEME }}
+        PROMOTE_LATEST: ${{ inputs.PROMOTE_LATEST }}
+        CHECK_RELEASE_NOTES: ${{ inputs.CHECK_RELEASE_NOTES }}
+        RELEASE_NOTES_PATH: ${{ inputs.RELEASE_NOTES_PATH }}
+        PREFLIGHT_COMMAND: ${{ inputs.PREFLIGHT_COMMAND }}
+        ALLOWED_BRANCH: ${{ inputs.ALLOWED_BRANCH }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [ -n "$ALLOWED_BRANCH" ]; then
+          # shellcheck source=/dev/null
+          source "${{ github.action_path }}/../../scripts/validate-branch.sh"
+          validate_branch "ALLOWED_BRANCH" "$ALLOWED_BRANCH"
+          if [ "${GITHUB_REF}" != "refs/heads/${ALLOWED_BRANCH}" ]; then
+            echo "::error::Releases must run from '${ALLOWED_BRANCH}' (got '${GITHUB_REF}')."
+            exit 1
+          fi
+        fi
+
+        if [ "$VERSION_SCHEME" != "calver" ] && [ "$VERSION_SCHEME" != "semver" ]; then
+          echo "::error::VERSION_SCHEME must be 'calver' or 'semver', got '${VERSION_SCHEME}'."
+          exit 1
+        fi
+
+        if [ ! -f "$PACKAGE_JSON" ]; then
+          echo "::error::PACKAGE_JSON not found at '${PACKAGE_JSON}'."
+          exit 1
+        fi
+
+        semver_helper="${ACTION_PATH}/../../scripts/release-semver.mjs"
+        cur_ver="$(node -e '
+          const fs = require("node:fs");
+          const p = JSON.parse(fs.readFileSync(process.env.PACKAGE_JSON, "utf8"));
+          if (!p.version) process.exit(1);
+          console.log(String(p.version).trim());
+        ')"
+        req_ver="$(printf '%s' "$INPUT_VERSION" | tr -d '[:space:]')"
+        req_ver="${req_ver#v}"
+        req_ver="${req_ver#V}"
+
+        git_auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+        echo "::add-mask::$git_auth_b64"
+
+        check_tag_absent() {
+          local tag_name="$1"
+          local rc=0
+          set +e
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${git_auth_b64}" \
+            git ls-remote --exit-code --tags origin -- "refs/tags/${tag_name}" >/dev/null 2>&1
+          rc=$?
+          set -e
+          if [ "$rc" -eq 0 ]; then
+            return 1
+          elif [ "$rc" -eq 2 ]; then
+            return 0
+          else
+            echo "::error::git ls-remote failed with exit code ${rc}."
+            exit "$rc"
+          fi
+        }
+
+        validate_version() {
+          local ver="$1"
+          if [ "$VERSION_SCHEME" = "calver" ]; then
+            node "$semver_helper" validate-calver "$ver" >/dev/null
+          else
+            node "$semver_helper" validate-semver "$ver" >/dev/null
+          fi
+        }
+
+        emit_outputs() {
+          local mode_val="$1"
+          local ver="$2"
+          local is_pre="false"
+          if [[ "$ver" == *-* ]]; then
+            is_pre="true"
+          fi
+          {
+            echo "mode=${mode_val}"
+            echo "version=${ver}"
+            echo "tag=v${ver}"
+            echo "is_prerelease=${is_pre}"
+          } >> "$GITHUB_OUTPUT"
+        }
+
+        if [ -n "$req_ver" ] && [ "$req_ver" != "$cur_ver" ]; then
+          validate_version "$req_ver"
+          if ! check_tag_absent "v${req_ver}"; then
+            echo "::error::Tag v${req_ver} already exists on origin."
+            exit 1
+          fi
+          emit_outputs "prepare" "$req_ver"
+          echo "Plan: mode=prepare target=v${req_ver} (requested version differs from ${cur_ver})."
+          exit 0
+        fi
+
+        if check_tag_absent "v${cur_ver}" || [ "$PROMOTE_LATEST" = "true" ]; then
+          validate_version "$cur_ver"
+          if [ "$CHECK_RELEASE_NOTES" = "true" ]; then
+            if [ ! -f "$RELEASE_NOTES_PATH" ]; then
+              echo "::error::RELEASE_NOTES_PATH not found at '${RELEASE_NOTES_PATH}'."
+              exit 1
+            fi
+            TARGET_VER="$cur_ver" node -e '
+              const fs = require("node:fs");
+              const ver = process.env.TARGET_VER;
+              const txt = fs.readFileSync(process.env.RELEASE_NOTES_PATH, "utf8");
+              const dollar = String.fromCharCode(36);
+              const escaped = ver.replace(new RegExp("[.*+?^{}()|[\\]\\\\" + dollar + "]", "g"), "\\" + dollar + "&");
+              const re = new RegExp("^## v" + escaped + "(?:[ \\t]+[^\\r\\n]*)?\\r?\\n([\\s\\S]*?)(?=^## |(?![\\s\\S]))", "m");
+              const m = re.exec(txt);
+              if (!m) {
+                console.error("ERROR: " + process.env.RELEASE_NOTES_PATH + " is missing section ## v" + ver);
+                process.exit(1);
+              }
+              const body = m[1].replace(/^---\s*$/gm, "").trim();
+              if (!body) {
+                console.error("ERROR: " + process.env.RELEASE_NOTES_PATH + " section ## v" + ver + " has no body.");
+                process.exit(1);
+              }
+            '
+          fi
+          if [ -n "$PREFLIGHT_COMMAND" ]; then
+            export TARGET_VER="$cur_ver"
+            export TARGET_TAG="v${cur_ver}"
+            bash -euo pipefail -c "$PREFLIGHT_COMMAND"
+          fi
+          emit_outputs "release" "$cur_ver"
+          echo "Plan: mode=release target=v${cur_ver}."
+          exit 0
+        fi
+
+        if [ -n "$req_ver" ]; then
+          echo "::error::Tag v${cur_ver} already exists on origin. Leave INPUT_VERSION blank to auto-bump or specify a newer version."
+          exit 1
+        fi
+
+        if [ "$VERSION_SCHEME" != "calver" ]; then
+          echo "::error::Tag v${cur_ver} already exists on origin and auto-bump is only supported for VERSION_SCHEME=calver."
+          exit 1
+        fi
+
+        next_ver="$(node "$semver_helper" next-calver "$cur_ver")"
+        if ! check_tag_absent "v${next_ver}"; then
+          echo "::error::Computed next CalVer tag v${next_ver} already exists on origin."
+          exit 1
+        fi
+        emit_outputs "prepare" "$next_ver"
+        echo "Plan: mode=prepare target=v${next_ver} (v${cur_ver} is already tagged)."

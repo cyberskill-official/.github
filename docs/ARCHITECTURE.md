@@ -150,7 +150,14 @@ graph TD
         lint["lint"]
         matchbranch["match-branch"]
         merge["merge"]
+        notifyplugins["notify-plugins"]
         rebase["rebase"]
+        releasefloatingtag["release-floating-tag"]
+        releasenpmpublish["release-npm-publish"]
+        releaseplan["release-plan"]
+        releaseprepare["release-prepare"]
+        releasesummary["release-summary"]
+        releasetagandassets["release-tag-and-assets"]
         securityaudit["security-audit"]
         signedcommit["signed-commit"]
         test["test"]
@@ -160,6 +167,7 @@ graph TD
         __init__py["__init__.py"]
         cisummaryjs["ci-summary.js"]
         clipy["cli.py"]
+        releasesemvermjs["release-semver.mjs"]
         requirementstxt["requirements.txt"]
         validatebranchsh["validate-branch.sh"]
     end
@@ -186,6 +194,11 @@ graph TD
     merge --> validatebranchsh
     rebase --> gitauth
     rebase --> validatebranchsh
+    releasenpmpublish --> releasesemvermjs
+    releaseplan --> releasesemvermjs
+    releaseplan --> validatebranchsh
+    releaseprepare --> signedcommit
+    releaseprepare --> validatebranchsh
     signedcommit --> validatebranchsh
 ```
 <!-- END MERMAID -->

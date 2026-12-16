@@ -1,0 +1,74 @@
+---
+name: 🔖 Release Floating Tag
+description: Force-move a floating major tag (e.g. v2026) with transient auth and graceful warning fallback on protected refs
+inputs:
+  TAG_TOKEN:
+    description: Token used to push the floating major tag (FLOATING_TAG_TOKEN or fallback github.token)
+    required: true
+  HAS_CUSTOM_TOKEN:
+    description: Set to 'true' when TAG_TOKEN came from a custom secret (FLOATING_TAG_TOKEN)
+    required: false
+    default: "false"
+  MAJOR_TAG:
+    description: Floating major tag name to move (e.g. v2026)
+    required: true
+  TARGET_SHA:
+    description: Target commit SHA for the floating major tag
+    required: false
+    default: ${{ github.sha }}
+runs:
+  using: "composite"
+  steps:
+    - name: Update floating major tag
+      shell: bash
+      env:
+        TAG_TOKEN: ${{ inputs.TAG_TOKEN }}
+        HAS_CUSTOM_TOKEN: ${{ inputs.HAS_CUSTOM_TOKEN }}
+        MAJOR_TAG: ${{ inputs.MAJOR_TAG }}
+        TARGET_SHA: ${{ inputs.TARGET_SHA }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "$MAJOR_TAG" ] || [[ "$MAJOR_TAG" == -* ]] || [[ "$MAJOR_TAG" == *:* ]] || [[ "$MAJOR_TAG" =~ [[:space:]] ]]; then
+          echo "::error::Invalid MAJOR_TAG: '${MAJOR_TAG}'."
+          exit 1
+        fi
+        if ! git check-ref-format "refs/tags/${MAJOR_TAG}" >/dev/null 2>&1; then
+          echo "::error::MAJOR_TAG '${MAJOR_TAG}' is not a valid git tag name."
+          exit 1
+        fi
+
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git tag -f "$MAJOR_TAG" "$TARGET_SHA"
+
+        git_auth_b64="$(printf 'x-access-token:%s' "$TAG_TOKEN" | base64 | tr -d '\n')"
+        echo "::add-mask::$git_auth_b64"
+
+        set +e
+        push_out="$(GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${git_auth_b64}" \
+          git push "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/${MAJOR_TAG}" --force 2>&1)"
+        push_rc=$?
+        set -e
+
+        if [ "$push_rc" -ne 0 ]; then
+          echo "$push_out"
+          manual="Run as OrganizationAdmin: git fetch --tags origin && git tag -f ${MAJOR_TAG} ${TARGET_SHA} && git push origin refs/tags/${MAJOR_TAG} --force"
+          if grep -qE "GH013|protected ref|without .*workflows.* permission" <<< "$push_out"; then
+            if [ "$HAS_CUSTOM_TOKEN" = "true" ]; then
+              echo "::warning::FLOATING_TAG_TOKEN could not move protected floating tag ${MAJOR_TAG}: ${manual}"
+            else
+              echo "::warning::Could not move protected floating tag ${MAJOR_TAG} with default token (org ruleset lock-tags; no FLOATING_TAG_TOKEN). ${manual}"
+            fi
+            exit 0
+          fi
+          if grep -qiE "Authentication failed|Invalid username or (password|token)|returned error: 40[13]|Bad credentials" <<< "$push_out"; then
+            echo "::warning::Floating tag token authentication failed for ${MAJOR_TAG}; ${manual}"
+            exit 0
+          fi
+          exit "$push_rc"
+        fi
+
+        echo "Floating tag ${MAJOR_TAG} now points at ${TARGET_SHA}."

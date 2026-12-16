@@ -237,10 +237,11 @@ export function auditRepo(targetDir, requestedType = "auto") {
       const onSection = extractOnSection(pubText);
       const hasDispatch = /\bworkflow_dispatch\b/.test(onSection);
       const hasPush = /^\s*push\s*:/m.test(onSection);
-      const usesSharedOrNone =
-        !/^\s{2}prepare\s*:/m.test(pubText) ||
-        (/cyberskill-official\/\.github\/actions\/signed-commit@main/.test(pubText) &&
-          !/node\s+(?:scripts|tools)\/signed-commit\.mjs/.test(pubText));
+      const usesSharedPrepare =
+        /cyberskill-official\/\.github\/(?:\.github\/workflows\/release-prepare\.yml|actions\/(?:release-prepare|signed-commit))@main/.test(
+          pubText
+        ) && !/node\s+(?:scripts|tools)\/signed-commit\.mjs/.test(pubText);
+      const usesSharedOrNone = !/^\s{2}prepare\s*:/m.test(pubText) || usesSharedPrepare;
       const usesForbiddenReleaseBranch = /\bBRANCH\s*:\s*["']?release\//.test(pubText);
       if (!hasDispatch || hasPush || !usesSharedOrNone || usesForbiddenReleaseBranch) {
         badReleaseWorkflows.push(wf);
@@ -252,7 +253,7 @@ export function auditRepo(targetDir, requestedType = "auto") {
       ok,
       ok
         ? `.github/workflows/${releaseWorkflows.join(", ")} is manual workflow_dispatch-only and compliant`
-        : `Release workflow violation in ${badReleaseWorkflows.join(", ")}: must trigger only on workflow_dispatch (no push), use actions/signed-commit@main, and avoid release/ branch prefix`
+        : `Release workflow violation in ${badReleaseWorkflows.join(", ")}: must trigger only on workflow_dispatch (no push), use release-prepare.yml@main / actions/release-prepare@main / actions/signed-commit@main, and avoid release/ branch prefix`
     );
   }
 
@@ -501,6 +502,56 @@ function runSelfTest() {
     const privRes = auditRepo(priv, "auto");
     assert.equal(privRes.repoType, "private-app");
     assert.equal(privRes.ok, true, JSON.stringify(privRes.checks));
+
+    // 4. Thin-wrapper publish.yml using centralized release-prepare.yml@main passes, while custom prepare fails
+    const thin = join(baseTmp, "thin-wrapper");
+    mkdirSync(join(thin, ".github", "workflows"), { recursive: true });
+    writeFileSync(join(thin, "package.json"), JSON.stringify({ name: "@cyberskill/thin", version: "2026.12.1" }));
+    writeFileSync(join(thin, "LICENSE"), "MIT\n");
+    writeFileSync(join(thin, "AGENTS.md"), "# Working in thin\n");
+    writeFileSync(join(thin, "CLAUDE.md"), "@AGENTS.md\n");
+    writeFileSync(
+      join(thin, ".github", "workflows", "cla.yml"),
+      "on:\n  pull_request:\n    types: [opened]\njobs:\n  cla:\n    uses: cyberskill-official/.github/.github/workflows/cla-check.yml@main\n"
+    );
+    writeFileSync(
+      join(thin, ".github", "workflows", "publish.yml"),
+      [
+        "on:",
+        "  workflow_dispatch:",
+        "jobs:",
+        "  plan:",
+        "    uses: cyberskill-official/.github/.github/workflows/release-plan.yml@main",
+        "  prepare:",
+        "    uses: cyberskill-official/.github/.github/workflows/release-prepare.yml@main",
+        "  publish:",
+        "    runs-on: ubuntu-latest",
+        "    steps:",
+        "      - uses: cyberskill-official/.github/actions/release-npm-publish@main",
+        "  finalize:",
+        "    uses: cyberskill-official/.github/.github/workflows/release-finalize.yml@main",
+        "",
+      ].join("\n")
+    );
+    const thinRes = auditRepo(thin, "auto");
+    assert.equal(thinRes.ok, true, JSON.stringify(thinRes.checks));
+
+    // Composite action actions/release-prepare@main also passes
+    writeFileSync(
+      join(thin, ".github", "workflows", "publish.yml"),
+      "on:\n  workflow_dispatch:\njobs:\n  prepare:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: cyberskill-official/.github/actions/release-prepare@main\n"
+    );
+    const thinActionRes = auditRepo(thin, "auto");
+    assert.equal(thinActionRes.ok, true, JSON.stringify(thinActionRes.checks));
+
+    // Inline prepare without shared release-prepare or signed-commit fails
+    writeFileSync(
+      join(thin, ".github", "workflows", "publish.yml"),
+      "on:\n  workflow_dispatch:\njobs:\n  prepare:\n    runs-on: ubuntu-latest\n    steps:\n      - run: git commit -m 'bad'\n"
+    );
+    const badPrepareRes = auditRepo(thin, "auto");
+    assert.equal(badPrepareRes.ok, false);
+    assert.ok(badPrepareRes.checks.some((c) => c.id === "manual-publish-workflow" && !c.passed));
 
     console.log("AUDIT_ORG_REPO_SELF_TEST_OK");
   } finally {

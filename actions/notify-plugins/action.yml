@@ -1,0 +1,100 @@
+---
+name: 🔔 Notify Plugins Hub
+description: Dispatch a sync-plugin repository_dispatch event to cyberskill-official/plugins using GitHub App credentials
+inputs:
+  PLUGIN_SLUG:
+    description: Plugin slug registered in the plugins hub sources.json
+    required: true
+  TAG:
+    description: Released git tag (e.g. v2026.12.1)
+    required: true
+  SHA:
+    description: Released commit SHA
+    required: false
+    default: ${{ github.sha }}
+  APP_ID:
+    description: GitHub App client ID for plugins hub dispatch (soft-skips when empty)
+    required: false
+    default: ""
+  APP_PRIVATE_KEY:
+    description: GitHub App private key for plugins hub dispatch (soft-skips when empty)
+    required: false
+    default: ""
+  HUB_OWNER:
+    description: GitHub owner of the target plugins hub repository
+    required: false
+    default: "cyberskill-official"
+  HUB_REPO:
+    description: Repository name of the target plugins hub
+    required: false
+    default: "plugins"
+outputs:
+  dispatched:
+    description: Whether sync-plugin repository_dispatch was sent ('true' or 'false')
+    value: ${{ steps.dispatch.outputs.dispatched }}
+runs:
+  using: "composite"
+  steps:
+    - name: Check plugins hub GitHub App configuration
+      id: check
+      shell: bash
+      env:
+        APP_ID: ${{ inputs.APP_ID }}
+        APP_PRIVATE_KEY: ${{ inputs.APP_PRIVATE_KEY }}
+        HUB_OWNER: ${{ inputs.HUB_OWNER }}
+        HUB_REPO: ${{ inputs.HUB_REPO }}
+      run: |
+        set -euo pipefail
+        if [ -n "$APP_ID" ] && [ -n "$APP_PRIVATE_KEY" ]; then
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "::notice::PLUGINS_SYNC_APP_ID / PLUGINS_SYNC_APP_PRIVATE_KEY not configured; skipping instant dispatch to ${HUB_OWNER}/${HUB_REPO}."
+          echo "configured=false" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Generate GitHub App installation token for plugins hub
+      id: app_token
+      if: ${{ steps.check.outputs.configured == 'true' }}
+      uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+      with:
+        client-id: ${{ inputs.APP_ID }}
+        private-key: ${{ inputs.APP_PRIVATE_KEY }}
+        owner: ${{ inputs.HUB_OWNER }}
+        repositories: ${{ inputs.HUB_REPO }}
+
+    - name: Dispatch sync-plugin event to plugins hub
+      id: dispatch
+      shell: bash
+      env:
+        CONFIGURED: ${{ steps.check.outputs.configured }}
+        GH_TOKEN: ${{ steps.app_token.outputs.token }}
+        PLUGIN_SLUG: ${{ inputs.PLUGIN_SLUG }}
+        TAG: ${{ inputs.TAG }}
+        SHA: ${{ inputs.SHA }}
+        HUB_OWNER: ${{ inputs.HUB_OWNER }}
+        HUB_REPO: ${{ inputs.HUB_REPO }}
+      run: |
+        set -euo pipefail
+        if [ "$CONFIGURED" != "true" ]; then
+          echo "dispatched=false" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        if [ -z "$PLUGIN_SLUG" ] || [ -z "$TAG" ]; then
+          echo "::error::PLUGIN_SLUG and TAG must not be empty."
+          exit 1
+        fi
+        payload="$(python3 -I -c '
+        import json, os
+        print(json.dumps({
+            "event_type": "sync-plugin",
+            "client_payload": {
+                "plugin": os.environ["PLUGIN_SLUG"],
+                "repo": os.environ["GITHUB_REPOSITORY"],
+                "ref": os.environ["TAG"],
+                "sha": os.environ["SHA"],
+            },
+        }))
+        ')"
+        gh api "repos/${HUB_OWNER}/${HUB_REPO}/dispatches" --method POST --input - <<< "$payload"
+        echo "dispatched=true" >> "$GITHUB_OUTPUT"
+        echo "Dispatched sync-plugin (${PLUGIN_SLUG} @ ${TAG}) to ${HUB_OWNER}/${HUB_REPO}."

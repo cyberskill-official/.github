@@ -1,0 +1,172 @@
+---
+name: Release Finalize
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Released version without leading 'v'
+        required: true
+        type: string
+      tag:
+        description: Released git tag (v<version>)
+        required: true
+        type: string
+      major-tag:
+        description: Optional floating major tag (e.g. v2026)
+        required: false
+        type: string
+        default: ""
+      is-prerelease:
+        description: Whether the GitHub Release should be marked prerelease
+        required: false
+        type: boolean
+        default: false
+      should-update-floating:
+        description: Whether the floating major tag should be moved
+        required: false
+        type: boolean
+        default: false
+      release-notes-path:
+        description: Path to release notes markdown file
+        required: false
+        type: string
+        default: "RELEASE_NOTES.md"
+      include-title-suffix:
+        description: Include heading suffix after '## v<version>' in release title
+        required: false
+        type: boolean
+        default: false
+      install-header:
+        description: Optional install command line prepended to release notes
+        required: false
+        type: string
+        default: ""
+      plugin-dir:
+        description: Optional plugin directory to package and attach to release
+        required: false
+        type: string
+        default: ""
+      plugin-slug:
+        description: Optional plugin slug for packaged archive filenames
+        required: false
+        type: string
+        default: ""
+      notify-plugins-enabled:
+        description: Dispatch sync-plugin event to cyberskill-official/plugins
+        required: false
+        type: boolean
+        default: false
+      skip-notify-on-prerelease:
+        description: Skip plugins hub dispatch when is-prerelease is true
+        required: false
+        type: boolean
+        default: true
+      runs-on:
+        description: Runner label for finalize jobs
+        required: false
+        type: string
+        default: "ubuntu-latest"
+    secrets:
+      FLOATING_TAG_TOKEN:
+        required: false
+      PLUGINS_SYNC_APP_ID:
+        required: false
+      PLUGINS_SYNC_APP_PRIVATE_KEY:
+        required: false
+    outputs:
+      release_url:
+        description: URL of created or updated GitHub Release
+        value: ${{ jobs.tag_and_release.outputs.release_url }}
+
+permissions:
+  contents: write
+
+jobs:
+  tag_and_release:
+    name: Tag & GitHub Release
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    outputs:
+      release_url: ${{ steps.release.outputs.release_url }}
+      major_tag: ${{ steps.resolve_major.outputs.major_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve floating major tag
+        id: resolve_major
+        shell: bash
+        env:
+          MAJOR_TAG: ${{ inputs.major-tag }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          effective_major="$MAJOR_TAG"
+          if [ -z "$effective_major" ] && [ -n "$VERSION" ]; then
+            ver_clean="${VERSION#v}"
+            effective_major="v${ver_clean%%.*}"
+          fi
+          echo "major_tag=${effective_major}" >> "$GITHUB_OUTPUT"
+
+      - name: Package plugin assets, create tag, and publish release
+        id: release
+        uses: cyberskill-official/.github/actions/release-tag-and-assets@main
+        with:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ inputs.version }}
+          TARGET_SHA: ${{ github.sha }}
+          IS_PRERELEASE: ${{ inputs.is-prerelease }}
+          RELEASE_NOTES_PATH: ${{ inputs.release-notes-path }}
+          INCLUDE_TITLE_SUFFIX: ${{ inputs.include-title-suffix }}
+          INSTALL_HEADER: ${{ inputs.install-header }}
+          PLUGIN_DIR: ${{ inputs.plugin-dir }}
+          PLUGIN_SLUG: ${{ inputs.plugin-slug }}
+
+  update_floating_tag:
+    name: Update Floating Major Tag
+    needs: [tag_and_release]
+    if: ${{ inputs.should-update-floating == true && needs.tag_and_release.outputs.major_tag != '' }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    environment: release-tags
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout release commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Move floating major tag
+        uses: cyberskill-official/.github/actions/release-floating-tag@main
+        with:
+          TAG_TOKEN: ${{ secrets.FLOATING_TAG_TOKEN || github.token }}
+          HAS_CUSTOM_TOKEN: ${{ secrets.FLOATING_TAG_TOKEN != '' }}
+          MAJOR_TAG: ${{ needs.tag_and_release.outputs.major_tag }}
+          TARGET_SHA: ${{ github.sha }}
+
+  notify_plugins:
+    name: Notify Plugins Hub
+    needs: [tag_and_release]
+    if: >-
+      ${{ inputs.notify-plugins-enabled == true && inputs.plugin-slug != '' &&
+      (!inputs.skip-notify-on-prerelease || !inputs.is-prerelease) }}
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Dispatch sync-plugin event
+        uses: cyberskill-official/.github/actions/notify-plugins@main
+        with:
+          PLUGIN_SLUG: ${{ inputs.plugin-slug }}
+          TAG: ${{ inputs.tag }}
+          SHA: ${{ github.sha }}
+          APP_ID: ${{ secrets.PLUGINS_SYNC_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.PLUGINS_SYNC_APP_PRIVATE_KEY }}

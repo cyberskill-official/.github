@@ -1,0 +1,115 @@
+---
+name: Deploy GitHub Pages
+
+on:
+  workflow_call:
+    inputs:
+      build-command:
+        description: Shell command executed inside working-directory to build static site
+        required: true
+        type: string
+      artifact-path:
+        description: Path to built static site directory relative to repository root
+        required: true
+        type: string
+      working-directory:
+        description: Working directory for build-command
+        required: false
+        type: string
+        default: "."
+      runs-on:
+        description: Runner label for build and deploy jobs
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      node-version:
+        description: Node.js version (ignored when node-version-file is set)
+        required: false
+        type: string
+        default: "24"
+      node-version-file:
+        description: Optional path to .nvmrc or Node version file
+        required: false
+        type: string
+        default: ""
+      cache:
+        description: Optional package manager cache setting for setup-node
+        required: false
+        type: string
+        default: ""
+      configure-pages:
+        description: Run actions/configure-pages before building
+        required: false
+        type: boolean
+        default: true
+      retention-days:
+        description: Pages artifact retention in days
+        required: false
+        type: number
+        default: 1
+    outputs:
+      page_url:
+        description: Deployed GitHub Pages URL
+        value: ${{ jobs.deploy.outputs.page_url }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Pages
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+          node-version-file: ${{ inputs.node-version-file }}
+          cache: ${{ inputs.cache }}
+
+      - name: Configure GitHub Pages
+        if: ${{ inputs.configure-pages == true }}
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+
+      - name: Build static site
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          BUILD_COMMAND: ${{ inputs.build-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$BUILD_COMMAND"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b825da76410c181273ba90c9  # v5.0.0
+        with:
+          path: ${{ inputs.artifact-path }}
+          retention-days: ${{ inputs.retention-days }}
+
+  deploy:
+    name: Deploy Pages
+    needs: build
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

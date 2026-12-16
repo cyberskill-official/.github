@@ -1,0 +1,152 @@
+---
+name: 📦 Release npm Publish
+description: Verify main ancestry, fetch tags, guard tarball contents, publish idempotently with OIDC provenance, and promote latest
+inputs:
+  GH_TOKEN:
+    description: GitHub token used for main ancestry check and transient git tag fetch
+    required: true
+  PACKAGE_JSON:
+    description: Path to package.json of the package being published
+    required: false
+    default: "package.json"
+  WORKSPACE:
+    description: Optional npm workspace name or path (-w <workspace>)
+    required: false
+    default: ""
+  IGNORE_SCRIPTS:
+    description: Pass --ignore-scripts to npm publish ('true' or 'false')
+    required: false
+    default: "false"
+  PROVENANCE:
+    description: Provenance mode ('auto', 'true', or 'false'); 'auto' enables --provenance on public repos only
+    required: false
+    default: "auto"
+  PROMOTE_LATEST:
+    description: Override publishConfig.tag and publish/promote to dist-tag latest ('true' or 'false')
+    required: false
+    default: "false"
+  FORBIDDEN_TARBALL_REGEX:
+    description: Optional regex tested against npm pack --dry-run --json file paths to block accidental leaks
+    required: false
+    default: ""
+  NPM_TOKEN:
+    description: Optional npm auth token fallback when not using OIDC Trusted Publishing
+    required: false
+    default: ""
+  VERIFY_ON_MAIN:
+    description: Verify GITHUB_SHA is on main before publishing ('true' or 'false')
+    required: false
+    default: "true"
+  SOFT_PROMOTE_FAILURE:
+    description: Emit a warning instead of failing if dist-tag latest promotion fails ('true' or 'false')
+    required: false
+    default: "false"
+outputs:
+  version:
+    description: Published package version
+    value: ${{ steps.publish.outputs.version }}
+  package_name:
+    description: Published npm package name
+    value: ${{ steps.publish.outputs.package_name }}
+  npm_tag:
+    description: Computed npm dist-tag used for publication
+    value: ${{ steps.publish.outputs.npm_tag }}
+  major:
+    description: Floating major tag name (v<major>)
+    value: ${{ steps.publish.outputs.major }}
+  is_prerelease:
+    description: Whether this release is marked as a prerelease ('true' or 'false')
+    value: ${{ steps.publish.outputs.is_prerelease }}
+  should_update_floating:
+    description: Whether floating major tag should be updated ('true' or 'false')
+    value: ${{ steps.publish.outputs.should_update_floating }}
+  already_published:
+    description: Whether this version was already present on npm ('true' or 'false')
+    value: ${{ steps.publish.outputs.already_published }}
+  skip_reason:
+    description: Reason floating major tag update is skipped (empty when updated)
+    value: ${{ steps.publish.outputs.skip_reason }}
+runs:
+  using: "composite"
+  steps:
+    - name: Verify main ancestry, fetch tags, and check npm version
+      id: precheck
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.GH_TOKEN }}
+        VERIFY_ON_MAIN: ${{ inputs.VERIFY_ON_MAIN }}
+        PROVENANCE: ${{ inputs.PROVENANCE }}
+        EVENT_PRIVATE: ${{ github.event.repository.private }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [ "$VERIFY_ON_MAIN" = "true" ]; then
+          compare_status="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${GITHUB_SHA}...main" --jq .status)"
+          case "$compare_status" in
+            ahead|identical)
+              echo "Verified ${GITHUB_SHA} is on main (${compare_status})."
+              ;;
+            *)
+              echo "::error::${GITHUB_SHA} is not an ancestor of main (compare status: ${compare_status})."
+              exit 1
+              ;;
+          esac
+        fi
+
+        git_auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+        echo "::add-mask::$git_auth_b64"
+        GIT_CONFIG_COUNT=1 \
+        GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+        GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${git_auth_b64}" \
+          git fetch --tags --force origin
+
+        semver_helper="${ACTION_PATH}/../../scripts/release-semver.mjs"
+        check_npm_ver() {
+          local ver="$1"
+          SEMVER_HELPER="$semver_helper" NPM_VER="$ver" node --input-type=module -e '
+            import { pathToFileURL } from "node:url";
+            const mod = await import(pathToFileURL(process.env.SEMVER_HELPER).href);
+            const ver = process.env.NPM_VER;
+            if (!mod.parseSemver(ver) || mod.compareSemver(ver, "11.5.1") < 0) process.exit(1);
+          '
+        }
+
+        cur_npm="$(npm --version)"
+        if ! check_npm_ver "$cur_npm"; then
+          echo "Upgrading npm from ${cur_npm} to 11.21.0 for OIDC Trusted Publishing support..."
+          npm install -g npm@11.21.0
+          cur_npm="$(npm --version)"
+          if ! check_npm_ver "$cur_npm"; then
+            echo "::error::npm >= 11.5.1 is required (found ${cur_npm})."
+            exit 1
+          fi
+        fi
+        echo "Using npm v${cur_npm} (helper available at ${semver_helper})."
+
+        is_private="$EVENT_PRIVATE"
+        if [ "$PROVENANCE" = "auto" ] && [ -z "$is_private" ] && [ -n "${GITHUB_REPOSITORY:-}" ]; then
+          is_private="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .private 2>/dev/null || echo "")"
+        fi
+        echo "repo_private=${is_private}" >> "$GITHUB_OUTPUT"
+
+    - name: Publish npm package and verify dist-tags
+      id: publish
+      shell: bash
+      env:
+        PACKAGE_JSON: ${{ inputs.PACKAGE_JSON }}
+        WORKSPACE: ${{ inputs.WORKSPACE }}
+        IGNORE_SCRIPTS: ${{ inputs.IGNORE_SCRIPTS }}
+        PROVENANCE: ${{ inputs.PROVENANCE }}
+        PROMOTE_LATEST: ${{ inputs.PROMOTE_LATEST }}
+        FORBIDDEN_TARBALL_REGEX: ${{ inputs.FORBIDDEN_TARBALL_REGEX }}
+        NPM_TOKEN: ${{ inputs.NPM_TOKEN }}
+        SOFT_PROMOTE_FAILURE: ${{ inputs.SOFT_PROMOTE_FAILURE }}
+        REPO_PRIVATE: ${{ steps.precheck.outputs.repo_private }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        if [ -n "$NPM_TOKEN" ]; then
+          echo "::add-mask::$NPM_TOKEN"
+        fi
+        node "${ACTION_PATH}/npm-publish.mjs"

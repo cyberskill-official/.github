@@ -24,6 +24,10 @@ Shared workflows in `.github/workflows/` consumed across CyberSkill repositories
 | -------- | -------------- | ------- |
 | [`commit-identity.yml`](../.github/workflows/commit-identity.yml) | Org Ruleset (`org-commit-identity`) | Verifies all PR commits are signed and authored by CyberSkill org members or allowlisted bots |
 | [`cla-check.yml`](../.github/workflows/cla-check.yml) | Reusable (`workflow_call`) | Read-only CLA check (`contents: read`, `pull-requests: read`) for public repositories |
+| [`release-plan.yml`](../.github/workflows/release-plan.yml) | Reusable (`workflow_call`) | Plans `prepare` vs. `release` mode, validates CalVer/SemVer, checks release notes & preflight |
+| [`release-prepare.yml`](../.github/workflows/release-prepare.yml) | Reusable (`workflow_call`) | Runs bump command, creates GraphQL signed release PR, optionally auto-merges & dispatches Run #2 |
+| [`release-finalize.yml`](../.github/workflows/release-finalize.yml) | Reusable (`workflow_call`) | Creates/updates GitHub Release (with optional plugin assets), moves floating major tag, notifies plugins hub |
+| [`deploy-pages.yml`](../.github/workflows/deploy-pages.yml) | Reusable (`workflow_call`) | Builds static site on `main` and deploys to `github-pages` environment |
 
 ## 📦 Reusable Actions
 
@@ -49,6 +53,13 @@ uses: cyberskill-official/.github/actions/<action-name>@main
 | [`match-branch`](../actions/match-branch) | Checks branch match and sets `matched` output | `BRANCH`\* |
 | [`trigger-events`](../actions/trigger-events) | Fires `repository_dispatch` events with concurrency control | `GH_TOKEN`\*, `REPO`\*, `EVENTS`\*, `MAX_CONCURRENCY` |
 | [`signed-commit`](../actions/signed-commit) | Creates a GitHub-verified signed commit via GraphQL `createCommitOnBranch` | `GH_TOKEN`\*, `BRANCH`\*, `MESSAGE`\*, `BASE`, `ALLOW_EXEC_DOWNGRADE` |
+| [`release-plan`](../actions/release-plan) | Plans `prepare` vs. `release` mode and validates version & release notes | `GH_TOKEN`\*, `INPUT_VERSION`, `PACKAGE_JSON`, `VERSION_SCHEME`, `PROMOTE_LATEST` |
+| [`release-prepare`](../actions/release-prepare) | Runs prepare command, opens signed release PR, merges & dispatches Run #2 | `TARGET_VER`\*, `TARGET_TAG`\*, `PREPARE_COMMAND`\*, `GH_TOKEN`\*, `DRY_RUN` |
+| [`release-npm-publish`](../actions/release-npm-publish) | Publishes npm package idempotently inside caller's job (preserving OIDC `job_workflow_ref`) | `GH_TOKEN`\*, `PACKAGE_JSON`, `WORKSPACE`, `PROVENANCE`, `PROMOTE_LATEST` |
+| [`release-tag-and-assets`](../actions/release-tag-and-assets) | Packages optional plugin archives, ensures tag, creates/uploads GitHub Release | `GH_TOKEN`\*, `TAG`\*, `VERSION`\*, `PLUGIN_DIR`, `PLUGIN_SLUG` |
+| [`release-floating-tag`](../actions/release-floating-tag) | Force-moves floating `v<major>` tag with graceful warning on protected refs | `TAG_TOKEN`\*, `MAJOR_TAG`\*, `HAS_CUSTOM_TOKEN`, `TARGET_SHA` |
+| [`notify-plugins`](../actions/notify-plugins) | Dispatches `sync-plugin` event to `cyberskill-official/plugins` via App token | `PLUGIN_SLUG`\*, `TAG`\*, `APP_ID`, `APP_PRIVATE_KEY` |
+| [`release-summary`](../actions/release-summary) | Writes release step summary table and fails if any stage failed | `MODE`\*, `VERSION`, `TAG`, `DRY_RUN`, `FAIL_ON_ERROR` |
 
 \* = required
 
@@ -72,6 +83,13 @@ Minimum GitHub token permissions required by each action:
 | `match-branch` | `contents: read` |
 | `trigger-events` | — requires a PAT or GitHub App with `repo` scope |
 | `signed-commit` | `contents: write` |
+| `release-plan` | `contents: read` |
+| `release-prepare` | `contents: write`, `pull-requests: write` |
+| `release-npm-publish` | `contents: read`, `id-token: write` |
+| `release-tag-and-assets` | `contents: write` |
+| `release-floating-tag` | `contents: write` |
+| `notify-plugins` | — (App token scoped to `cyberskill-official/plugins`) |
+| `release-summary` | — |
 
 ### Quick Start
 
