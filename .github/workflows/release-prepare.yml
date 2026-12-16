@@ -114,9 +114,7 @@ on:
         description: Signed commit SHA on the release preparation branch
         value: ${{ jobs.prepare.outputs.commit_sha }}
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
 
 jobs:
   prepare:

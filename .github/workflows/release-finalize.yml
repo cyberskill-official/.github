@@ -79,8 +79,7 @@ on:
         description: URL of created or updated GitHub Release
         value: ${{ jobs.tag_and_release.outputs.release_url }}
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   tag_and_release:
