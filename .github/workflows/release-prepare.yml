@@ -1,0 +1,173 @@
+---
+name: Release Prepare
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Target release version without leading 'v'
+        required: true
+        type: string
+      tag:
+        description: Target git tag (v<version>)
+        required: true
+        type: string
+      prepare-command:
+        description: Shell command to bump versions and sync release artifacts
+        required: true
+        type: string
+      dry-run:
+        description: Run preparation command without opening PRs
+        required: false
+        type: boolean
+        default: false
+      skip-pages:
+        description: "Value forwarded to workflow_dispatch skip_pages on Run #2"
+        required: false
+        type: boolean
+        default: false
+      promote-latest:
+        description: Value forwarded to workflow_dispatch promote_latest
+        required: false
+        type: boolean
+        default: false
+      pass-promote-latest:
+        description: "Pass promote_latest input when dispatching Run #2"
+        required: false
+        type: boolean
+        default: false
+      allow-exec-downgrade:
+        description: Allow signed-commit to downgrade 100755 files to 100644
+        required: false
+        type: boolean
+        default: false
+      base-branch:
+        description: Base branch for the release preparation PR
+        required: false
+        type: string
+        default: "main"
+      workflow-file:
+        description: "Workflow filename to dispatch for Run #2"
+        required: false
+        type: string
+        default: "publish.yml"
+      runs-on:
+        description: Runner label for the prepare job
+        required: false
+        type: string
+        default: "ubuntu-latest"
+      node-version:
+        description: Node.js version (ignored when node-version-file is set)
+        required: false
+        type: string
+        default: "24"
+      node-version-file:
+        description: Optional path to .nvmrc or Node version file
+        required: false
+        type: string
+        default: ""
+      cache:
+        description: Optional package manager cache setting for setup-node
+        required: false
+        type: string
+        default: ""
+      install-command:
+        description: Optional dependency install command run before prepare-command
+        required: false
+        type: string
+        default: ""
+      fetch-depth:
+        description: Checkout fetch depth (0 for full history)
+        required: false
+        type: number
+        default: 0
+      merge-poll-attempts:
+        description: Maximum attempts polling PR mergeStateStatus
+        required: false
+        type: string
+        default: "60"
+      merge-poll-interval:
+        description: Seconds between mergeStateStatus polls
+        required: false
+        type: string
+        default: "10"
+    secrets:
+      RELEASE_APP_ID:
+        required: false
+      RELEASE_APP_PRIVATE_KEY:
+        required: false
+      PLUGINS_SYNC_APP_ID:
+        required: false
+      PLUGINS_SYNC_APP_PRIVATE_KEY:
+        required: false
+    outputs:
+      pr_url:
+        description: URL of created or reused release PR
+        value: ${{ jobs.prepare.outputs.pr_url }}
+      merged:
+        description: Whether the release PR merged cleanly
+        value: ${{ jobs.prepare.outputs.merged }}
+      dispatched:
+        description: "Whether Run #2 was dispatched automatically"
+        value: ${{ jobs.prepare.outputs.dispatched }}
+      commit_sha:
+        description: Signed commit SHA on the release preparation branch
+        value: ${{ jobs.prepare.outputs.commit_sha }}
+
+permissions: {}
+
+jobs:
+  prepare:
+    name: Prepare Release PR
+    runs-on: ${{ inputs.runs-on }}
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      pr_url: ${{ steps.prepare.outputs.pr_url }}
+      merged: ${{ steps.prepare.outputs.merged }}
+      dispatched: ${{ steps.prepare.outputs.dispatched }}
+      commit_sha: ${{ steps.prepare.outputs.commit_sha }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: ${{ inputs.fetch-depth }}
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version-file == '' && inputs.node-version || '' }}
+          node-version-file: ${{ inputs.node-version-file }}
+          cache: ${{ inputs.cache }}
+
+      - name: Install dependencies
+        if: ${{ inputs.install-command != '' }}
+        shell: bash
+        env:
+          INSTALL_COMMAND: ${{ inputs.install-command }}
+        run: |
+          set -euo pipefail
+          bash -euo pipefail -c "$INSTALL_COMMAND"
+
+      - name: Prepare signed release PR
+        id: prepare
+        uses: cyberskill-official/.github/actions/release-prepare@main
+        with:
+          TARGET_VER: ${{ inputs.version }}
+          TARGET_TAG: ${{ inputs.tag }}
+          PREPARE_COMMAND: ${{ inputs.prepare-command }}
+          GH_TOKEN: ${{ github.token }}
+          APP_ID: ${{ secrets.RELEASE_APP_ID || secrets.PLUGINS_SYNC_APP_ID }}
+          APP_PRIVATE_KEY: ${{ secrets.RELEASE_APP_PRIVATE_KEY || secrets.PLUGINS_SYNC_APP_PRIVATE_KEY }}
+          DRY_RUN: ${{ inputs.dry-run }}
+          SKIP_PAGES: ${{ inputs.skip-pages }}
+          PROMOTE_LATEST: ${{ inputs.promote-latest }}
+          PASS_PROMOTE_LATEST: ${{ inputs.pass-promote-latest }}
+          ALLOW_EXEC_DOWNGRADE: ${{ inputs.allow-exec-downgrade }}
+          BASE_BRANCH: ${{ inputs.base-branch }}
+          WORKFLOW_FILE: ${{ inputs.workflow-file }}
+          MERGE_POLL_ATTEMPTS: ${{ inputs.merge-poll-attempts }}
+          MERGE_POLL_INTERVAL: ${{ inputs.merge-poll-interval }}

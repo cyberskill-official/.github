@@ -1,0 +1,152 @@
+---
+name: 🏷️ Release Tag & Assets
+description: Package optional plugin archives, extract release notes, ensure remote git tag, and create or update GitHub Release
+inputs:
+  GH_TOKEN:
+    description: GitHub token with contents write permission to create tags and releases
+    required: true
+  TAG:
+    description: Git tag name for the release (e.g. v2026.12.1)
+    required: true
+  VERSION:
+    description: Release version without leading 'v'
+    required: true
+  TARGET_SHA:
+    description: Target commit SHA for tag creation
+    required: false
+    default: ${{ github.sha }}
+  IS_PRERELEASE:
+    description: Mark GitHub Release as prerelease ('true' or 'false')
+    required: false
+    default: "false"
+  RELEASE_NOTES_PATH:
+    description: Path to release notes markdown file
+    required: false
+    default: "RELEASE_NOTES.md"
+  INCLUDE_TITLE_SUFFIX:
+    description: Include heading suffix after '## v<version>' in the GitHub Release title ('true' or 'false')
+    required: false
+    default: "false"
+  INSTALL_HEADER:
+    description: Optional install command line prepended above the extracted release notes
+    required: false
+    default: ""
+  PLUGIN_DIR:
+    description: Optional plugin directory to package as .plugin and -plugin.zip assets
+    required: false
+    default: ""
+  PLUGIN_SLUG:
+    description: Optional plugin slug used in packaged asset filenames (required when PLUGIN_DIR is set)
+    required: false
+    default: ""
+outputs:
+  release_url:
+    description: URL of the created or updated GitHub Release
+    value: ${{ steps.release.outputs.release_url }}
+  tag:
+    description: Released git tag name
+    value: ${{ steps.release.outputs.tag }}
+runs:
+  using: "composite"
+  steps:
+    - name: Package plugin assets, ensure tag, and publish GitHub Release
+      id: release
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.GH_TOKEN }}
+        TAG: ${{ inputs.TAG }}
+        VERSION: ${{ inputs.VERSION }}
+        TARGET_SHA: ${{ inputs.TARGET_SHA }}
+        IS_PRERELEASE: ${{ inputs.IS_PRERELEASE }}
+        RELEASE_NOTES_PATH: ${{ inputs.RELEASE_NOTES_PATH }}
+        INCLUDE_TITLE_SUFFIX: ${{ inputs.INCLUDE_TITLE_SUFFIX }}
+        INSTALL_HEADER: ${{ inputs.INSTALL_HEADER }}
+        PLUGIN_DIR: ${{ inputs.PLUGIN_DIR }}
+        PLUGIN_SLUG: ${{ inputs.PLUGIN_SLUG }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "$TAG" ] || [ -z "$VERSION" ]; then
+          echo "::error::TAG and VERSION must not be empty."
+          exit 1
+        fi
+
+        if { [ -n "$PLUGIN_DIR" ] && [ -z "$PLUGIN_SLUG" ]; } || { [ -z "$PLUGIN_DIR" ] && [ -n "$PLUGIN_SLUG" ]; }; then
+          echo "::error::PLUGIN_DIR and PLUGIN_SLUG must both be set or both be empty."
+          exit 1
+        fi
+
+        assets=()
+        if [ -n "$PLUGIN_DIR" ] && [ -n "$PLUGIN_SLUG" ]; then
+          python3 -I "${ACTION_PATH}/package-plugin.py" \
+            --plugin-dir="${PLUGIN_DIR}" \
+            --plugin-slug="${PLUGIN_SLUG}" \
+            --tag="${TAG}" \
+            --output-dir="${RUNNER_TEMP}"
+          assets=(
+            "${RUNNER_TEMP}/${PLUGIN_SLUG}-${TAG}.plugin"
+            "${RUNNER_TEMP}/${PLUGIN_SLUG}-${TAG}-plugin.zip"
+            "${RUNNER_TEMP}/SHA256SUMS.txt"
+          )
+        fi
+
+        notes_file="${RUNNER_TEMP}/release-notes-${TAG}.md"
+        title_file="${RUNNER_TEMP}/release-title-${TAG}.txt"
+        python3 -I "${ACTION_PATH}/extract-notes.py" \
+          --notes-path="${RELEASE_NOTES_PATH}" \
+          --version="${VERSION}" \
+          --tag="${TAG}" \
+          --include-title-suffix="${INCLUDE_TITLE_SUFFIX}" \
+          --install-header="${INSTALL_HEADER}" \
+          --out-notes="${notes_file}" \
+          --out-title="${title_file}"
+        release_title="$(cat "$title_file")"
+
+        git_auth_b64="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')"
+        echo "::add-mask::$git_auth_b64"
+        set +e
+        GIT_CONFIG_COUNT=1 \
+        GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+        GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${git_auth_b64}" \
+          git ls-remote --exit-code --tags origin -- "refs/tags/${TAG}" >/dev/null 2>&1
+        tag_rc=$?
+        set -e
+
+        if [ "$tag_rc" -eq 0 ]; then
+          echo "Remote tag ${TAG} already exists."
+        elif [ "$tag_rc" -eq 2 ]; then
+          gh api "repos/${GITHUB_REPOSITORY}/git/refs" \
+            -f ref="refs/tags/${TAG}" \
+            -f sha="$TARGET_SHA" >/dev/null
+          echo "Created remote tag ${TAG} at ${TARGET_SHA}."
+        else
+          echo "::error::git ls-remote failed with exit code ${tag_rc}."
+          exit "$tag_rc"
+        fi
+
+        pre_args=()
+        if [ "$IS_PRERELEASE" = "true" ]; then
+          pre_args+=(--prerelease)
+        fi
+
+        if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [ "${#assets[@]}" -gt 0 ]; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber "${assets[@]}"
+          else
+            echo "::notice::Release ${TAG} already exists and no plugin assets were configured."
+          fi
+        else
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
+            --target "$TARGET_SHA" \
+            --title "$release_title" \
+            --notes-file "$notes_file" \
+            ${pre_args[@]+"${pre_args[@]}"} \
+            ${assets[@]+"${assets[@]}"}
+        fi
+
+        release_url="$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url)"
+        {
+          echo "release_url=${release_url}"
+          echo "tag=${TAG}"
+        } >> "$GITHUB_OUTPUT"

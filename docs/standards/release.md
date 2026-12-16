@@ -15,8 +15,8 @@ Organization-wide release and versioning contract for CyberSkill (`cyberskill-of
 3. **One-click Prepare + Release with clean SHA provenance:**
    - CyberSkill enforces `org-require-signed-commits` (`required_signatures`) and `org-commit-identity` (PR required, no direct push to `main`), and npm OIDC SLSA provenance binds tightly to the `GITHUB_SHA` that starts the run.
    - Running `publish.yml` handles both cases automatically via `mode`:
-     - **Run #1 (`mode=prepare`):** If `version` is passed or `package.json`'s current version is already tagged, `publish.yml` runs `bump-version --release-notes`, creates a **GitHub-verified signed commit** via GraphQL `createCommitOnBranch`, opens `chore(release): v<ver>`, waits for `commit-identity`, merges into `main` (merge commit), and dispatches **Run #2** on the new `main` `HEAD`.
-     - **Run #2 (`mode=release`):** Runs fail-fast preflight (`plan`), full CI (`ci.yml`) on the exact release commit, manual gate (`environment: npm-release`), OIDC `npm publish` (`--provenance` on public repos only; npm rejects `--provenance` with `E422` on private repositories), tag + GitHub Release (`.plugin`, `-plugin.zip`, `SHA256SUMS.txt` when shipping plugins), and then fans out in parallel to floating major tag (`v2026`), GitHub Pages (`pages.yml`), and optional plugin hub dispatch.
+     - **Run #1 (`mode=prepare`):** If `version` is passed or `package.json`'s current version is already tagged, `publish.yml` delegates to [`release-prepare.yml`](../../.github/workflows/release-prepare.yml) (`actions/release-prepare`), runs `bump-version --release-notes`, creates a **GitHub-verified signed commit** via GraphQL `createCommitOnBranch`, opens `chore(release): v<ver>`, waits for `commit-identity`, merges into `main` (merge commit), and dispatches **Run #2** on the new `main` `HEAD`.
+     - **Run #2 (`mode=release`):** Runs fail-fast preflight via [`release-plan.yml`](../../.github/workflows/release-plan.yml), full CI (`ci.yml`) on the exact release commit, manual gate (`environment: npm-release`), OIDC `npm publish` via [`actions/release-npm-publish`](../../actions/release-npm-publish) directly inside the caller's `publish:` job (preserving npm OIDC `job_workflow_ref` while supporting `--provenance` auto-detection, tarball guards, and `promote_latest`), and [`release-finalize.yml`](../../.github/workflows/release-finalize.yml) (`tag-and-release` with optional `.plugin` / `-plugin.zip` / `SHA256SUMS.txt` assets, floating major tag `v2026`, and optional plugin hub dispatch), alongside GitHub Pages ([`deploy-pages.yml`](../../.github/workflows/deploy-pages.yml)) and [`actions/release-summary`](../../actions/release-summary).
 
 ```mermaid
 flowchart LR
@@ -44,6 +44,7 @@ flowchart LR
 - Expose only:
   - `workflow_call` (with `outputs.page_url`) so `publish.yml` deploys docs automatically during a release.
   - `workflow_dispatch` so maintainers can still publish an urgent docs-only hotfix without bumping package versions.
+- Standard docs builds delegate to [`deploy-pages.yml`](../../.github/workflows/deploy-pages.yml) as a thin wrapper (see [`workflow-templates/pages.yml`](../../workflow-templates/pages.yml)).
 - `publish.yml` exposes `skip_pages: true` if a release does not need a Pages rebuild.
 
 ---
