@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<!-- Source of banner-dark.png and banner-light.png. Regenerate with profile/assets/render.sh after editing. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=Be+Vietnam+Pro:wght@400;500&family=JetBrains+Mono:wght@500&display=block" rel="stylesheet">
+<style>
+  /* Ink & Gold tokens from @cyberskill/design (tokens/color.json) */
+  :root {
+    --bg: #F7F8FA; --panel: #FFFFFF; --raised: #EEF1F5; --border: #DDE2EA;
+    --fg: #0F1B2D; --muted: #525F73; --accent: #F4BA17; --accent-text: #8B6902; --grid: rgba(20, 36, 61, .06);
+  }
+  :root.dark {
+    --bg: #0A111D; --panel: #111A29; --raised: #182335; --border: #253247;
+    --fg: #E9EEF6; --muted: #9AA7BA; --accent: #F4BA17; --accent-text: #F4BA17; --grid: rgba(154, 167, 186, .07);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 400px; overflow: hidden; }
+  body {
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 32px 32px,
+      var(--bg);
+    color: var(--fg);
+    font-family: 'Be Vietnam Pro', sans-serif;
+    display: grid; grid-template-columns: 1fr 392px; gap: 56px; align-items: center;
+    padding: 0 64px;
+    position: relative;
+  }
+  body::after { /* gold rule along the bottom edge */
+    content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--accent);
+  }
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 34px; }
+  .brand img { width: 48px; height: 48px; border-radius: 12px; box-shadow: 0 0 0 1px var(--border); }
+  .brand b { font: 800 28px/1 Manrope, sans-serif; letter-spacing: -.02em; }
+  .eyebrow { font: 500 13px/1 'JetBrains Mono', monospace; letter-spacing: .12em; color: var(--accent-text); margin-bottom: 18px; }
+  h1 { font: 800 66px/1.02 Manrope, sans-serif; letter-spacing: -.035em; margin-bottom: 20px; }
+  h1 em { font-style: normal; color: var(--accent-text); }
+  p { font-size: 19px; line-height: 1.5; color: var(--muted); max-width: 640px; }
+
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; overflow: hidden; }
+  .card header {
+    display: flex; justify-content: space-between; padding: 14px 20px; background: var(--raised);
+    border-bottom: 1px solid var(--border);
+    font: 500 12px/1 'JetBrains Mono', monospace; letter-spacing: .1em; color: var(--muted);
+  }
+  .row { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; padding: 15px 20px; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: 0; }
+  .row i { font: 500 12px/1 'JetBrains Mono', monospace; font-style: normal; color: var(--accent-text); }
+  .row b { font: 600 17px/1.2 Manrope, sans-serif; letter-spacing: -.01em; }
+  .row span { font-size: 14px; color: var(--muted); }
+</style>
+<script>if (location.hash === '#dark') document.documentElement.classList.add('dark');</script>
+</head>
+<body>
+  <main>
+    <div class="brand"><img src="logo-primary.svg" alt=""><b>CyberSkill</b></div>
+    <div class="eyebrow">SOFTWARE STUDIO · HO CHI MINH CITY · SINCE 2020</div>
+    <h1>Turn your will<br>into <em>real.</em></h1>
+    <p>Web apps, mobile apps, internal systems and AI, built by one senior team that answers for the result.</p>
+  </main>
+  <aside class="card">
+    <header><span>FIG. 00 · WHAT WE SHIP</span><span>EN · VI</span></header>
+    <div class="row"><i>01</i><b>Web applications</b><span>Portals, commerce</span></div>
+    <div class="row"><i>02</i><b>Mobile applications</b><span>iOS + Android</span></div>
+    <div class="row"><i>03</i><b>Internal systems</b><span>Ops, automation</span></div>
+    <div class="row"><i>04</i><b>AI for teams</b><span>Accounts, training</span></div>
+    <div class="row"><i>05</i><b>Open source</b><span>Tools we use daily</span></div>
+  </aside>
+</body>
+</html>

@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **profile/:** Organization profile README for github.com/cyberskill-official in the Ink & Gold design system: light and dark banners (`profile/assets/banner.html`, rendered by `render.sh`), services, selected work, products, open-source projects and contact details.
 - **Centralized Release & Pages Automation:** Added `scripts/release-semver.mjs`, 7 composite release actions (`release-plan`, `release-prepare`, `release-npm-publish`, `release-tag-and-assets`, `release-floating-tag`, `notify-plugins`, `release-summary`), and 4 reusable workflows (`release-plan.yml`, `release-prepare.yml`, `release-finalize.yml`, `deploy-pages.yml`) with unit tests in `scripts/tests/test_release_actions.py`.
 - **actions/signed-commit:** Shared composite GitHub Action wrapping GraphQL `createCommitOnBranch` (`signed-commit.mjs`) for GitHub-verified automated commits across org repositories, with unit tests in `scripts/tests/test_signed_commit.py`.
 - **AI-agent readiness & new-repo onboarding:** Added root `AGENTS.md`/`CLAUDE.md`, `docs/standards/{ai-agents,new-repo-bootstrap}.md`, `templates/` (`AGENTS.md`, `CLAUDE.md`, `CLA.md`), GitHub-native `workflow-templates/` (`cla`, `ci-node`, `pages`, `publish-calver`), and the packaged `plugins/cyberskill-org-standards/` plugin (`.claude-plugin/marketplace.json`) with `audit-org-repo.mjs` and unit tests (`scripts/tests/test_org_standards_plugin.py`).
