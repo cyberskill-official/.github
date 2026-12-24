@@ -2,14 +2,14 @@
 * @cyberskill-official/internal-products
 
 # The root CODEOWNERS file and the root .github/ folder (cyberos T-MERGE01-15)
-/CODEOWNERS @zintaen @Ryan-LT @Justin-CyberSkill
-/.github/ @zintaen @Ryan-LT @Justin-CyberSkill
+/CODEOWNERS @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
+/.github/ @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
 
 # Reusable Actions
 /actions/ @cyberskill-official/internal-products
 
 # CI/CD Workflows
-/.github/workflows/ @zintaen @Ryan-LT @Justin-CyberSkill
+/.github/workflows/ @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
 
 # Documentation
 /docs/ @cyberskill-official/internal-products
@@ -18,13 +18,13 @@
 /scripts/ @cyberskill-official/internal-products
 
 # Branch & Tag Rulesets
-/settings.yml @zintaen @Ryan-LT @Justin-CyberSkill
+/settings.yml @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
 
 # Dependency management
 /renovate.json @cyberskill-official/internal-products
 
 # Org standards plugin, marketplace & starter templates
-/plugins/ @zintaen @Ryan-LT @Justin-CyberSkill
-/.claude-plugin/ @zintaen @Ryan-LT @Justin-CyberSkill
-/workflow-templates/ @zintaen @Ryan-LT @Justin-CyberSkill
+/plugins/ @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
+/.claude-plugin/ @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
+/workflow-templates/ @zintaen @Ryan-LT @Justin-CyberSkill @quang-luu-cyberskill
 /templates/ @cyberskill-official/internal-products
