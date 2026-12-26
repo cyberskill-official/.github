@@ -9,7 +9,6 @@ on:
   merge_group:
 permissions:
   contents: read
-  pull-requests: read
 concurrency:
   group: commit-identity-${{ github.repository }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -36,14 +35,17 @@ jobs:
         env:
           ORG: ${{ github.repository_owner }}
           REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
           MEMBERS_TOKEN: ${{ steps.app.outputs.token }}
           REPO_TOKEN: ${{ github.token }}
           ALLOWED_BOTS: "dependabot[bot] github-actions[bot] renovate[bot] cyberskill-plugins-sync[bot]"
         run: |
           SUMMARY="$GITHUB_STEP_SUMMARY"
           set -euo pipefail
-          # Inputs (env): ORG, REPO (owner/name), PR, MEMBERS_TOKEN (Members: read on ORG), REPO_TOKEN (read on REPO)
+          # Inputs (env): ORG, REPO (owner/name), BASE_SHA, HEAD_SHA and PR_COMMITS (the pull request as the event gives it),
+          # MEMBERS_TOKEN (Members: read on ORG), REPO_TOKEN (read on REPO)
           # Optional: ALLOWED_BOTS (space-separated logins), SUMMARY (file for markdown report)
           ALLOWED_BOTS="${ALLOWED_BOTS:-dependabot[bot] github-actions[bot] renovate[bot] cyberskill-plugins-sync[bot]}"
           SUMMARY="${SUMMARY:-/dev/null}"
@@ -73,11 +75,35 @@ jobs:
           }
           is_bot() { case " $ALLOWED_BOTS " in *" $1 "*) return 0 ;; esac; return 1; }
 
-          commits=$(GH_TOKEN="$REPO_TOKEN" gh api --paginate "repos/$REPO/pulls/$PR/commits?per_page=100" \
-            --jq '.[] | [.sha[0:7], (.author.login // ""), .commit.author.email, (.committer.login // ""), .commit.committer.email, (.commit.verification.verified|tostring), (.commit.verification.reason // "")] | map(. // "") | join("\u001f")')
-          total=$(printf '%s\n' "$commits" | grep -c . || true)
-          if [ "$total" -ge 250 ]; then
-            echo "::error::PR has $total commits; GitHub lists at most 250. Split the PR."
+          # Read each commit of the pull request, or fail. The list of a pull request stops at 250 commits, so this reads the
+          # comparison of two commits, 100 commits on each page. Both SHAs come from the event: a push during the run cannot
+          # change the list.
+          MAX_COMMITS=1000
+          if ! [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ && "$PR_COMMITS" =~ ^[1-9][0-9]{0,8}$ ]]; then
+            echo "::error::The event does not give the base, the head and the number of commits of the PR."
+            exit 1
+          fi
+          if [ "$PR_COMMITS" -gt "$MAX_COMMITS" ]; then
+            echo "::error::PR has $PR_COMMITS commits; this check reads at most $MAX_COMMITS. Split the PR."
+            exit 1
+          fi
+          commits=""
+          for ((page = 1; page <= (PR_COMMITS + 99) / 100; page++)); do
+            if ! body=$(GH_TOKEN="$REPO_TOKEN" gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA?per_page=100&page=$page"); then
+              echo "::error::Page $page of the commits could not be read. Run the check again."
+              exit 1
+            fi
+            listed=$(jq -r '.total_commits' <<< "$body")
+            if [ "$listed" != "$PR_COMMITS" ]; then
+              echo "::error::The PR has $PR_COMMITS commits, but the comparison of its base and head has $listed. Update the branch with its base, and push."
+              exit 1
+            fi
+            rows=$(jq -r '.commits[] | [.sha, (.author.login // ""), .commit.author.email, (.committer.login // ""), .commit.committer.email, (.commit.verification.verified|tostring), (.commit.verification.reason // "")] | map(. // "") | join("\u001f")' <<< "$body")
+            commits+="$rows"$'\n'
+          done
+          total=$(printf '%s' "$commits" | cut -d $'\x1f' -f 1 | sort -u | grep -c . || true)
+          if [ "$total" != "$PR_COMMITS" ] || [[ $'\n'"$commits" != *$'\n'"$HEAD_SHA"$'\x1f'* ]]; then
+            echo "::error::Read $total of the $PR_COMMITS commits of the PR, or its last commit is not in the list. Run the check again."
             exit 1
           fi
 
@@ -94,6 +120,7 @@ jobs:
           # Fields are split on \x1f, not tab: read collapses consecutive tabs, which shifts fields after an empty login.
           while IFS=$'\x1f' read -r sha alogin aemail clogin cemail verified reason; do
             [ -z "$sha" ] && continue
+            sha=${sha:0:7}
             problems=()
             if [ "$verified" != "true" ]; then
               problems+=("not signed or signature not verified ($reason)")

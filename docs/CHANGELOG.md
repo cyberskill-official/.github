@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **docs/ACTION_DEVELOPMENT.md & LICENSE:** Separated `.github`-specific action contribution guide from org-wide `CONTRIBUTING.md` and added MIT `LICENSE` at repo root.
 
 ### Changed
+- **commit-identity.yml:** The check reads all commits of a pull request with up to 1,000 commits (before: 249), and binds the list to the base and head SHA of the event. It fails when it cannot prove that it read each commit. Unit tests are in `scripts/tests/test_commit_identity.py`.
 - **workflow-templates & `cyberskill-org-standards` (`2026.12.7`):** Converted `workflow-templates/publish-calver.yml` and `workflow-templates/pages.yml` into thin wrappers calling the centralized reusable workflows/actions, updated `audit-org-repo.mjs` to accept `release-prepare.yml@main` and `actions/release-prepare@main`, and refreshed `docs/README.md` and `docs/standards/release.md`.
 - **docs/CONTRIBUTING.md & .github/PULL_REQUEST_TEMPLATE.md:** Standardized `CONTRIBUTING.md` as the org-wide default guide and added the CyberSkill CLA confirmation checkbox to the default PR template.
 - **docs/README.md, docs/ARCHITECTURE.md & settings.yml:** Documented org standards, governance/reusable workflows, live GitHub Org Rulesets, and marked `settings.yml` as legacy reference.
