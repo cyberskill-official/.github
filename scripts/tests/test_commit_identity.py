@@ -59,6 +59,7 @@ def check(tmp_path: Path) -> Check:
         pr_commits: int | str | None = None,
         total: int | None = None,
         head: str | None = None,
+        base: str = BASE,
         lost_page: int = 0,
     ) -> subprocess.CompletedProcess[str]:
         count = len(commits) if total is None else total
@@ -73,7 +74,7 @@ def check(tmp_path: Path) -> Check:
             "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"),
             "ORG": "org",
             "REPO": "org/repo",
-            "BASE_SHA": BASE,
+            "BASE_SHA": base,
             "HEAD_SHA": commits[-1]["sha"] if head is None else head,
             "PR_COMMITS": str(len(commits) if pr_commits is None else pr_commits),
             "MEMBERS_TOKEN": "fake",
@@ -106,6 +107,8 @@ def test_each_commit_is_read(check: Check, tmp_path: Path, count: int, pages: in
         ({"committer": "stranger"}, "committer email <committer-mail> belongs to account 'stranger'"),
         ({"committer": ""}, "committer email <committer-mail> is not verified on any GitHub account"),
         ({"author": "dependabot[bot]", "committer": "web-flow", "verified": False}, "not signed"),
+        # only GitHub or an allowed bot commits for an allowed bot: another account cannot use the name of the bot
+        ({"author": "dependabot[bot]", "committer": "stranger"}, "belongs to account 'dependabot[bot]', which is not"),
     ],
 )
 def test_one_bad_commit_on_the_last_page_fails(check: Check, bad: dict[str, Any], problem: str) -> None:
@@ -132,6 +135,7 @@ def test_a_page_that_cannot_be_read_fails(check: Check, page: int) -> None:
         ({"pr_commits": 465}, "The PR has 465 commits, but the comparison of its base and head has 466."),
         ({"pr_commits": 467, "total": 467}, "Read 466 of the 467 commits of the PR"),
         ({"head": "a" * 40}, "its last commit is not in the list"),
+        ({"base": ""}, "The event does not give the base, the head and the number of commits of the PR."),
         ({"head": ""}, "The event does not give the base, the head and the number of commits of the PR."),
         ({"pr_commits": "none"}, "The event does not give the base, the head and the number of commits of the PR."),
         ({"pr_commits": 0}, "The event does not give the base, the head and the number of commits of the PR."),
