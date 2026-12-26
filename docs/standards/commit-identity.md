@@ -9,11 +9,13 @@ CyberSkill enforces two complementary organization-wide rulesets on default bran
 
 ## 1. What `commit-identity` Verifies
 
-For every commit in a pull request targeting a default branch (capped at `< 250` commits per PR):
+For every commit in a pull request targeting a default branch (at most 1,000 commits per PR):
 
 1. **Author Identity:** The commit author email must be verified on a GitHub account that belongs to the `cyberskill-official` organization (checked via the `cyberskill-commit-identity` GitHub App using `Members: read` and org secret `COMMIT_IDENTITY_APP_KEY`).
 2. **Committer Identity:** If the committer is not GitHub's `web-flow`, the committer must also be a verified `cyberskill-official` organization member.
 3. **Signature Verification:** `commit.verification.verified` must be `true`.
+
+The check reads all commits between the base SHA and the head SHA of the event. It fails when it cannot prove that it read each commit. For example, a page cannot be read, or the count is not the count of the pull request.
 
 ---
 
